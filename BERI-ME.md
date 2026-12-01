@@ -274,3 +274,34 @@ Dnevno približno 20.000 zapisov in 50.000 branj. Ena predaja je približno 3–
 **Vsako vozilo svoja oprema.** V `oprema.js` je pod naslovom »RAZLIKE MED VOZILI« prostor, kjer za vsako vozilo (po oznaki, npr. `NM-12`) vpišeš, česa nima (`brez`) ali kaj ima dodatno (`dodaj`, `dodajZdravila`). Vozila brez vnosa imajo standardni seznam. Primer je napisan v komentarju.
 
 **Predaja ambulante.** Pri »Dodaj vozilo« izberi vrsto **Ambulanta**. Ambulanta ima svojo QR kodo, svoj seznam (`AMBULANTA` v `oprema.js`: čistoča, računalnik, hladilnik, odvzem krvi, infuzije, rokavice S/M/L, medicinska oprema, narkotiki, zdravila, tablete) in nima kilometrine, goriva ter kisika. Vrste ne moreš spremeniti pri že dodanem vozilu; dodaj novo ambulanto.
+
+## Dostop samo do vozil ali samo do ambulante
+
+Privzeto ima vsak račun dostop do obojega. Če želiš račun omejiti:
+1. Firebase konzola → **Authentication → Users** → pri računu kopiraj **User UID**.
+2. **Firestore Database → Data** → **Start collection** (če še ni) z imenom `uporabniki`.
+3. **Document ID**: prilepi UID. Polje `dostop`, tip **string**, vrednost `ambulanta` ali `vozilo`. Shrani.
+4. Posodobi pravila: odpri **Rules**, prilepi celotno vsebino `firestore.rules` in **zamenjaj `skrbnik@primer.si` s svojim e-poštnim naslovom**, nato **Publish**.
+
+Omejen račun po prijavi vidi samo svojo vrsto, QR druge vrste ga zavrne, pravila pa predajo druge vrste zavrnejo tudi na strežniku. Račun brez dokumenta ali brez polja `dostop` vidi vse.
+
+## Oprema po Pravilniku o službi NMP (Uradni list RS, št. 666/2026)
+
+Seznami v `oprema.js` so sestavljeni iz Priloge 4 (zdravila, oprema, imobilizacija, infuzijske raztopine) in Priloge 6 (vgrajena oprema vozil, radijska in IT oprema). Količine so minimalne.
+
+**Vrsta vozila.** Pravilnik loči štiri vrste: `nrv` (nujno reševalno vozilo, privzeto), `vuz` (vozilo urgentnega zdravnika), `vdz` (vozilo dežurnega zdravnika) in `rv` (nenujno reševalno vozilo). Če vozilo ni NRV, ga vpiši v `VOZILA_PROFIL` v `oprema.js`, npr. `'NM-12': 'rv',` (oznaka je enaka kot v aplikaciji). Posamezne izjeme za eno vozilo vpišeš v `IZJEME`.
+
+**Narkotiki.** Pravilnik ne določa, kateri izdelki so narkotiki. Med »narkotike« (štetje in številka serije) so uvrščeni opioidi, benzodiazepini in esketamin. Če imate drug režim, spremeni prvi stolpec v vrstici zdravila.
+
+## Opozorila za ambulanto (ponedeljek, petek, prazniki)
+
+V predaji ambulante se na dneh z opozorilom pokaže rdeč ali oranžen okvir z navodilom, v obrazec pa se doda skupina **»Nujni material pred zaprtjem laboratorija«** (cepiva, CRP seti, Strep testi ...). Opozorilo se pokaže:
+- na **zadnji delovni dan pred zaprtjem laboratorija**: običajno petek; če je petek praznik, že **četrtek** (enako pred prazniki med tednom),
+- na **praznik** na delovni dan,
+- na **prvi delovni dan po zaprtju**: običajno ponedeljek.
+
+Nastavitve so v `oprema.js` pod »OPOZORILA ZA AMBULANTO«: besedilo materiala, dodatni dnevi, ko laboratorij ne dela (`dodatniNedelovni`), in praznik, ki ga ne upoštevaš (`odstraniPraznik`). Seznam materiala urejaš v skupini `vikend` v `AMBULANTA`.
+
+## Kisik: jeklenke in zaloga
+
+Pri predaji vozila vpišeš tlak (bar) v vsaki jeklenki; aplikacija sproti izračuna, koliko časa zadošča kisik pri 15 l/min (litri = tlak × prostornina jeklenke). V `oprema.js` pod »KISIK« nastaviš **prostornino (litre) vsake jeklenke**, pretok in rezervni tlak. Zadnja jeklenka je neobvezna, zato vozila s 3 jeklenkami polje pustijo prazno. Za posamezno vozilo lahko v `KISIK_VOZILA` določiš drugačne jeklenke. Izračun je teoretična ocena.

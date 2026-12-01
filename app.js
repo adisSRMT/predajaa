@@ -1,6 +1,6 @@
 // Predaja vozil – aplikacija. Podatki: Firebase (Firestore + prijava). Seznam opreme in zdravil: oprema.js.
 import { firebaseConfig } from './config.js';
-import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, IZMENE, RAZLIKE, AMBULANTA } from './oprema.js';
+import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo } from './oprema.js';
 
 /* ---------- Podatki o obrazcu ---------- */
 var SKUPINE, ITEMS, TOTAL, ZDR, MEDS, MED_TOTAL, profKey = null;
@@ -11,9 +11,9 @@ function mixList(base, dod, sep, brez) {
   return out.filter(function (g) { return g.postavke.length; });
 }
 function setProfile(v) {
-  var amb = !!(v && v.tip === 'ambulanta'), key = (amb ? 'a|' : 'v|') + ((v && v.oznaka) || ''); if (key === profKey) return; profKey = key;
+  var amb = !!(v && v.tip === 'ambulanta'), oz = amb && !!opozorilo(new Date()), key = (amb ? 'a|' : 'v|') + ((v && v.oznaka) || '') + (oz ? '|o' : ''); if (key === profKey) return; profKey = key;
   var R = (v && RAZLIKE[v.oznaka]) || {}, brez = R.brez || [];
-  SKUPINE = mixList(amb ? AMBULANTA.skupine : SKUPINE_RAW, R.dodaj || {}, '.', brez).map(function (g) {
+  SKUPINE = mixList(amb ? AMBULANTA.skupine.filter(function (g) { return !g.samoOpozorilo || oz; }) : SKUPINE_RAW, R.dodaj || {}, '.', brez).map(function (g) {
     return { id: g.id, naziv: g.naziv, postavke: g.postavke.map(function (p) { return { id: p[0], naziv: p[1] }; }) };
   });
   ITEMS = {}; TOTAL = 0;
@@ -130,6 +130,38 @@ function vrstaHTML() {
     return '<button type="button" class="btn big ' + (vrsta === x[0] ? 'primary' : 'secondary') + '" data-act="vrsta" data-v="' + x[0] + '" aria-pressed="' + (vrsta === x[0]) + '"><span>' + x[1] + '</span></button>';
   }).join('') + '</div>';
 }
+/* Opozorilo za ambulanto (ponedeljek, petek, prazniki) */
+function opozoriloHTML() {
+  var o = opozorilo(new Date()); if (!o) return '';
+  return '<section class="card stack" role="alert" style="border-left:6px solid ' + (o.nujno ? '#d92d20' : '#d9780a') + '"><h2>' + esc(o.naslov) + '</h2><p>' + esc(o.besedilo) + '</p></section>';
+}
+/* Kisik: jeklenke po vozilu in izračun zaloge */
+function kisikJ(v) { return (v && KISIK_VOZILA[v.oznaka]) || KISIK.jeklenke; }
+function kisikInit(v) { var o = {}; kisikJ(v).forEach(function (j) { o[j.id] = ''; }); return o; }
+function fmtCas(min) { var m = Math.round(min), h = Math.floor(m / 60); return (h ? h + ' h ' : '') + (m % 60) + ' min'; }
+function kisikZalog(v, kis) {
+  var l = 0, manjka = 0, vpisane = 0;
+  kisikJ(v).forEach(function (j) {
+    var r = String(kis[j.id] == null ? '' : kis[j.id]).replace(',', '.').trim();
+    if (r === '' || isNaN(Number(r))) { if (!j.neobvezno) manjka++; return; }
+    vpisane++; l += Math.max(0, Number(r) - KISIK.rezervaBar) * j.litri;
+  });
+  return { l: Math.round(l), min: Math.round(l / KISIK.pretok), pretok: KISIK.pretok, rezerva: KISIK.rezervaBar, manjka: manjka, vpisane: vpisane };
+}
+function updKisik() {
+  var box = $('#kisikzal'), v = voziloById(route.id); if (!box || !draft || !v) return;
+  var r = kisikZalog(v, draft.kisik);
+  if (!r.vpisane) { box.hidden = true; return; }
+  box.hidden = false;
+  box.textContent = r.manjka ? 'Za izračun zaloge kisika vpiši tlak še v: ' + r.manjka + ' jeklenk.' : 'Zaloga kisika: ' + nf(r.l) + ' l, pri ' + r.pretok + ' l/min ≈ ' + fmtCas(r.min) + (r.rezerva ? ' (brez rezerve ' + r.rezerva + ' bar)' : ' (teoretično, brez rezerve)');
+}
+function kisikDL(p) {
+  var k = p.kisik || {}, J = kisikJ(voziloById(p.vozilo) || {}), s2 = '', st = { stac: 'stacionarna', prenosna: 'prenosna', rezerva: 'rezervna' };
+  J.forEach(function (j) { if (k[j.id] != null) s2 += '<dt>Kisik: ' + esc(j.naziv) + '</dt><dd>' + nf(k[j.id]) + ' bar</dd>'; });
+  Object.keys(k).forEach(function (id) { if (!J.some(function (j) { return j.id === id; })) s2 += '<dt>Kisik: ' + esc(st[id] || id) + '</dt><dd>' + nf(k[id]) + ' bar</dd>'; });
+  if (p.kisikZal) s2 += '<dt>Zaloga kisika</dt><dd>' + nf(p.kisikZal.l) + ' l, pri ' + p.kisikZal.pretok + ' l/min ≈ ' + fmtCas(p.kisikZal.min) + '</dd>';
+  return s2;
+}
 function setVrsta(x) {
   if (S.dostop && S.dostop !== 'vse') return;
   vrsta = x === 'ambulanta' ? 'ambulanta' : 'vozilo'; lsSet('predaja-vrsta', vrsta);
@@ -242,7 +274,7 @@ views.vozila = {
       '<form id="addform" class="stack" novalidate autocomplete="off" style="margin-top:14px">' +
       '<div class="field"><label for="a-oz">Oznaka vozila</label><input id="a-oz" type="text" maxlength="24" placeholder="npr. NM-12" required></div>' +
       '<div class="field"><label for="a-tip">Vrsta</label><select id="a-tip"><option value="vozilo">Vozilo</option><option value="ambulanta">Ambulanta</option></select></div>' +
-      '<div class="field"><label for="a-reg" style="font-weight:700 !important;">Registrska številka</label><input id="a-reg" type="text" maxlength="16"></div>' +
+      '<div class="field"><label for="a-reg">Registrska številka</label><input id="a-reg" type="text" maxlength="16"></div>' +
       '<div class="field"><label for="a-en">Enota ali postaja</label><input id="a-en" type="text" maxlength="40"></div>' +
       '<p class="err" id="a-err" role="alert"></p><button class="btn primary" type="submit">Dodaj vozilo</button></form></details>' +
       '<div id="vhidden"></div></div>';
@@ -315,7 +347,7 @@ function newDraft(v) {
   var d = {
     hid: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     oddajnik: z.prevzemnik || '', prevzemnik: lsGet('predaja-ime') || '', izmena: '', cas: toLocalInput(new Date()), km: '', gorivo: '',
-    kisik: { stac: '', prenosna: '', rezerva: '' }, defi: '', stanja: {}, komentarji: {}, zd: {}, foto: [], poskodbe: '', opombe: '', podpis1: '', podpis2: ''
+    kisik: kisikInit(v), defi: '', stanja: {}, komentarji: {}, zd: {}, foto: [], poskodbe: '', opombe: '', podpis1: '', podpis2: ''
   };
   Object.keys(MEDS).forEach(function (k) { d.zd[k] = { st: '', nov: false, rok: '', kol: '', serija: '', razlog: '' }; });
   return d;
@@ -324,7 +356,7 @@ function loadDraft(v) {
   var raw = lsGet('predaja-osnutek-' + v.id); if (!raw) return null;
   try {
     var o = JSON.parse(raw); if (!o || !o.d || Date.now() - o.t > 12 * 3600 * 1000) return null;
-    var d = Object.assign(newDraft(v), o.d); d.kisik = Object.assign({ stac: '', prenosna: '', rezerva: '' }, o.d.kisik || {}); d.stanja = o.d.stanja || {}; d.komentarji = o.d.komentarji || {};
+    var d = Object.assign(newDraft(v), o.d); d.kisik = Object.assign(kisikInit(v), o.d.kisik || {}); d.stanja = o.d.stanja || {}; d.komentarji = o.d.komentarji || {};
     d.foto = Array.isArray(o.d.foto) ? o.d.foto.filter(function (x) { return typeof x === 'string'; }) : [];
     var base = newDraft(v).zd, sv = o.d.zd || {}; d.zd = {};
     Object.keys(base).forEach(function (k) { d.zd[k] = Object.assign(base[k], sv[k] || {}); });
@@ -396,7 +428,7 @@ function groupHTML(g) {
   var d = groupCount(g), t = g.postavke.length;
   return '<details class="grp" data-g="' + g.id + '" open><summary><span>' + esc(g.naziv) + '</span><span class="chip' + (d === t ? ' ok' : '') + '" data-count="' + g.id + '">' + d + '/' + t + '</span></summary><div class="grp-body">' +
     g.postavke.map(function (p) { return itemHTML(g.id + '.' + p.id); }).join('') +
-    '<button type="button" class="btn secondary small" data-act="allok" data-g="' + g.id + '">Vse v redu</button></div></details>';
+    '<button type="button" class="btn secondary small" data-act="allok" data-g="' + g.id + '">Vse nepregledano v redu</button></div></details>';
 }
 function updateGroup(gid) {
   var g = SKUPINE.filter(function (x) { return x.id === gid; })[0], c = $('[data-count="' + gid + '"]'); if (!c || !g) return;
@@ -497,6 +529,7 @@ function buildForm(v) {
   var h = '<form id="hf" class="stack" novalidate autocomplete="off">' + (S.admin ? '<a class="back" href="#v-' + esc(v.id) + '">← ' + esc(v.oznaka) + '</a>' : '<a class="back" href="#vozila">← Izbira vozila</a>') +
     '<div><h1>' + (amb ? 'Predaja ambulante ' : 'Predaja vozila ') + esc(v.oznaka) + '</h1>' + (saved ? '<p class="hint">Nadaljuješ nedokončano predajo.</p>' : '') + '</div>';
   h += medAlertsHTML(v);
+  if (amb) h += opozoriloHTML();
   if (open.length) h += '<section class="card stack"><h2>Odprte napake na vozilu (' + open.length + ')</h2><ul class="defects">' + open.map(defectRow).join('') + '</ul></section>';
   h += '<datalist id="ljudje">' + peopleList() + '</datalist>';
   h += '<section class="card stack"><h2>Osnovno</h2>' +
@@ -507,11 +540,9 @@ function buildForm(v) {
   if (!amb) h += '<section class="card stack"><h2>Kilometrina in gorivo</h2>' +
     numField('km', 'Kilometrina', 'km', z.km != null ? '<span class="hint" id="kmhint">Ob zadnji predaji: ' + nf(z.km) + ' km</span>' : '') +
     '<div class="field" data-field="gorivo"><span class="lbl">Gorivo</span>' + segHTML('gorivo', GORIVO, draft.gorivo) + (z.gorivo ? '<span class="hint">Ob zadnji predaji: ' + esc(gorivoL(z.gorivo)) + '</span>' : '') + '</div></section>';
-  if (!amb) h += '<section class="card stack"><h2>Kisik</h2><div class="grid2">' +
-    numField('kisik.stac', 'Kisik 1', 'bar', zk.stac != null ? '<span class="hint">Zadnjič: ' + nf(zk.stac) + ' bar</span>' : '') +
-    numField('kisik.prenosna', 'Kisik 2', 'bar', zk.prenosna != null ? '<span class="hint">Zadnjič: ' + nf(zk.prenosna) + ' bar</span>' : '') +
-    numField('kisik.rezerva', 'Prenosni kisik', 'bar') +
-    numField('defi', 'Respirator', 'bar') + '</div></section>';
+  if (!amb) h += '<section class="card stack"><h2>Kisik in baterija</h2><div class="grid2">' +
+    kisikJ(v).map(function (j) { return numField('kisik.' + j.id, esc(j.naziv) + ' (' + j.litri + ' l)' + (j.neobvezno ? ' (neobvezno)' : ''), 'bar', zk[j.id] != null ? '<span class="hint">Zadnjič: ' + nf(zk[j.id]) + ' bar</span>' : ''); }).join('') +
+    numField('defi', 'Baterija defibrilatorja', '%') + '</div><div id="kisikzal" role="status" hidden style="margin-top:4px;padding:12px 14px;border-radius:12px;border:1px solid rgba(128,128,128,.45);font-weight:600"></div></section>';
   var nar = ZDR.filter(function (g) { return g.narkotik; }), zdr = ZDR.filter(function (g) { return !g.narkotik; });
   if (nar.length) h += '<div class="stack">' + nar.map(function (g) { return medGroupHTML(v, g); }).join('') + '</div>';
   h += '<div class="stack"><h2>' + (amb ? 'Pregled ambulante in opreme' : 'Pregled vozila in opreme') + '</h2><p class="hint">Za vsako postavko izberi stanje. Pri »Manjka« in »Pokvarjeno« napiši, kaj je narobe; napaka se zabeleži na vozilo.</p>' + SKUPINE.map(groupHTML).join('') + '</div>';
@@ -523,7 +554,7 @@ function buildForm(v) {
     '<div class="field" data-field="podpis1"><span class="lbl">Podpis oddajnika</span><div class="pad"><canvas width="480" height="160" id="pad1" aria-label="Polje za podpis oddajnika"></canvas></div><button type="button" class="btn secondary small" data-act="clrpad" data-p="1" style="align-self:flex-start">Počisti</button></div>' +
     '<div class="field" data-field="podpis2"><span class="lbl">Podpis prevzemnika</span><div class="pad"><canvas width="480" height="160" id="pad2" aria-label="Polje za podpis prevzemnika"></canvas></div><button type="button" class="btn secondary small" data-act="clrpad" data-p="2" style="align-self:flex-start">Počisti</button></div></section>';
   h += '<div id="issues"></div><div class="submitbar"><span class="hint" id="prog"></span><button type="submit" class="btn primary" id="sbtn">Oddaj predajo</button></div></form>';
-  A.innerHTML = h;
+  A.innerHTML = h; updKisik();
   updateProgress();
   setupPad($('#pad1'), 'podpis1'); setupPad($('#pad2'), 'podpis2');
 }
@@ -558,10 +589,8 @@ function validate() {
   if (!amb) if (String(d.km).trim() === '' || isNaN(km) || km < 0) add('km', 'Vpiši kilometrino');
   else if (z.km != null && km < z.km) add('km', 'Kilometrina je manjša kot ob zadnji predaji (' + nf(z.km) + ' km)');
   if (!amb && !d.gorivo) add('gorivo', 'Izberi nivo goriva');
-  if (!amb) num('kisik.stac', 'tlak kisik 1', 0, 400, true);
-  if (!amb) num('kisik.prenosna', 'tlak kisik 2', 0, 400, true);
-  if (!amb) num('kisik.rezerva', 'tlak prenosni kisik', 0, 400, false);
-  if (!amb) num('defi', 'tlak respirator', 0, 400, true);
+  if (!amb) kisikJ(v).forEach(function (j) { num('kisik.' + j.id, 'tlak: ' + j.naziv.toLowerCase(), 0, 400, !j.neobvezno); });
+  if (!amb) num('defi', 'baterija defibrilatorja', 0, 100, true);
   /* rok uporabe: vrne sporočilo ali '' */
   function rokProblem(k) {
     var e = medEff(v, k), zz = d.zd[k];
@@ -631,8 +660,7 @@ function submitForm() {
   setProfile(v);
   var btn = $('#sbtn'); btn.disabled = true; btn.textContent = 'Shranjujem …';
   var d = draft, hid = d.hid, nowIso = new Date().toISOString(), casIso = new Date(d.cas).toISOString();
-  var kisik = { stac: Number(String(d.kisik.stac).replace(',', '.')), prenosna: Number(String(d.kisik.prenosna).replace(',', '.')) };
-  if (String(d.kisik.rezerva).trim() !== '') kisik.rezerva = Number(String(d.kisik.rezerva).replace(',', '.'));
+  var kisik = {}; kisikJ(v).forEach(function (j) { var r = String(d.kisik[j.id] == null ? '' : d.kisik[j.id]).trim(); if (r !== '') kisik[j.id] = Number(r.replace(',', '.')); });
   var problems = Object.keys(ITEMS).filter(function (k) { return d.stanja[k] !== 'ok'; });
   var imena = {}; problems.forEach(function (k) { imena[k] = ITEMS[k].g.naziv + ' · ' + ITEMS[k].p.naziv; });
   /* zdravila: zapis v predajo, nova shranjena stanja na vozilu, opozorila */
@@ -670,9 +698,10 @@ function submitForm() {
     stNapak: problems.length + medMiss.length, stFoto: d.foto.length, ustvarjeno: nowIso
   };
   var sig = { vozilo: v.id, podpis1: d.podpis1, podpis2: d.podpis2 };
-  var zadnja = { id: hid, cas: casIso, oddajnik: doc.oddajnik, prevzemnik: doc.prevzemnik, izmena: doc.izmena, km: doc.km, gorivo: doc.gorivo, kisik: { stac: kisik.stac, prenosna: kisik.prenosna }, stNapak: doc.stNapak };
+  var zadnja = { id: hid, cas: casIso, oddajnik: doc.oddajnik, prevzemnik: doc.prevzemnik, izmena: doc.izmena, km: doc.km, gorivo: doc.gorivo, kisik: Object.assign({}, kisik), stNapak: doc.stNapak };
   var zadnje = [{ id: hid, cas: casIso, oddajnik: doc.oddajnik, prevzemnik: doc.prevzemnik, stNapak: doc.stNapak }].concat((v.zadnje || []).filter(function (x) { return x.id !== hid; })).slice(0, 6);
-  if (v.tip === 'ambulanta') { delete doc.km; delete doc.gorivo; delete doc.kisik; delete doc.defi; delete zadnja.km; delete zadnja.gorivo; delete zadnja.kisik; }
+  doc.kisikZal = kisikZalog(v, kisik); delete doc.kisikZal.vpisane; delete doc.kisikZal.manjka;
+  if (v.tip === 'ambulanta') { delete doc.kisikZal; delete doc.km; delete doc.gorivo; delete doc.kisik; delete doc.defi; delete zadnja.km; delete zadnja.gorivo; delete zadnja.kisik; }
   /* napake: nova napaka samo, če ista postavka še nima odprte napake */
   var oUpd = {}, idx = 0, openNow = v.odprte || {};
   function hasOpen(post) { return Object.keys(openNow).some(function (id) { return openNow[id].postavka === post; }); }
@@ -725,14 +754,14 @@ views.n = {
 views.dom = {
   mount: function () {
     subVozila();
-    A.innerHTML = '<div class="stack"><div class="card stack"><h1 id="dh1">Predaja vozila</h1><p class="hint" id="dhint">Skeniraj QR kodo na vozilu ali izberi vozilo s seznama.</p><div id="vrsta"></div><p class="hint" id="dinfo" style="font-size:.8em;opacity:.75"></p>' +
+    A.innerHTML = '<div class="stack"><div class="card stack"><h1 id="dh1">Predaja vozila</h1><p class="hint" id="dhint">Skeniraj QR kodo na vozilu ali izberi vozilo s seznama.</p><div id="vrsta"></div><p class="hint" id="dinfo" style="font-size:.8em;opacity:.75"></p><div id="dopoz"></div>' +
       '<button type="button" class="btn primary big" data-act="scan">' + ICON_QR + '<span>Skeniraj QR kodo</span></button></div>' +
       '<h2 id="dh2">Vozila</h2><div id="dlist" class="stack"></div></div>';
   },
   update: function () {
     var l = $('#dlist'); if (!l) return;
     var am = (S.dostop && S.dostop !== 'vse' ? S.dostop : vrsta) === 'ambulanta';
-    $('#vrsta').innerHTML = vrstaHTML(); $('#dh1').textContent = am ? 'Predaja ambulante' : 'Predaja vozila'; $('#dh2').textContent = am ? 'Ambulante' : 'Vozila';
+    $('#vrsta').innerHTML = vrstaHTML(); var dp = $('#dopoz'); if (dp) dp.innerHTML = am ? opozoriloHTML() : ''; $('#dh1').textContent = am ? 'Predaja ambulante' : 'Predaja vozila'; $('#dh2').textContent = am ? 'Ambulante' : 'Vozila';
     $('#dhint').textContent = am ? 'Skeniraj QR kodo v ambulanti ali izberi ambulanto s seznama.' : 'Skeniraj QR kodo na vozilu ali izberi vozilo s seznama.';
     var di = $('#dinfo'), ok = S.dostopSrc === 'nastavljeno';
     if (di) di.textContent = S.admin ? 'Račun: skrbnik (vidi vse)' : 'Dostop računa: ' + ({ vse: 'vozila in ambulante', vozilo: 'samo vozila', ambulanta: 'samo ambulante', nic: 'ni veljaven' }[S.dostop || 'vse']) + (ok || !S.dostopSrc ? '' : ' · ' + S.dostopSrc + ' · UID ' + (S.user ? S.user.uid : ''));
@@ -803,7 +832,7 @@ views.p = {
     var k = p.kisik || {}, probs = Object.keys(p.stanja || {}).filter(function (x) { return p.stanja[x] !== 'ok'; });
     var h = '<a class="back" href="#v-' + esc(p.vozilo) + '">← ' + esc(p.voziloOznaka || p.vozilo) + '</a><div><h1>Predaja ' + esc(p.voziloOznaka || p.vozilo) + '</h1><p class="hint">' + esc(fmtLong(p.cas)) + ' · ' + esc(p.izmena) + ' izmena</p></div>';
     h += opozHTML(p);
-    h += '<section class="card stack"><dl class="kv"><dt>Predal</dt><dd>' + esc(p.oddajnik) + '</dd><dt>Prevzel</dt><dd>' + esc(p.prevzemnik) + '</dd>' + (p.km == null ? '' : '<dt>Kilometrina</dt><dd>' + nf(p.km) + ' km</dd><dt>Gorivo</dt><dd>' + esc(gorivoL(p.gorivo)) + '</dd><dt>Kisik, stacionarna</dt><dd>' + nf(k.stac) + ' bar</dd><dt>Kisik, prenosna</dt><dd>' + nf(k.prenosna) + ' bar</dd>' + (k.rezerva != null ? '<dt>Kisik, rezervna</dt><dd>' + nf(k.rezerva) + ' bar</dd>' : '') + '<dt>Baterija defibrilatorja</dt><dd>' + nf(p.defi) + ' %</dd>') + '</dl></section>';
+    h += '<section class="card stack"><dl class="kv"><dt>Predal</dt><dd>' + esc(p.oddajnik) + '</dd><dt>Prevzel</dt><dd>' + esc(p.prevzemnik) + '</dd>' + (p.km == null ? '' : '<dt>Kilometrina</dt><dd>' + nf(p.km) + ' km</dd><dt>Gorivo</dt><dd>' + esc(gorivoL(p.gorivo)) + '</dd>' + kisikDL(p) + '<dt>Baterija defibrilatorja</dt><dd>' + nf(p.defi) + ' %</dd>') + '</dl></section>';
     h += medDetailHTML(p);
     h += '<section class="card stack"><h2>Težave pri predaji (' + probs.length + ')</h2>' + (probs.length ? '<ul class="defects">' + probs.map(function (x) { var nm = (p.imena && p.imena[x]) || (ITEMS[x] ? ITEMS[x].g.naziv + ' · ' + ITEMS[x].p.naziv : x); return '<li class="defect"><div class="row"><strong>' + esc(nm) + '</strong><span class="chip ' + (p.stanja[x] === 'pokvarjeno' ? 'bad' : 'warn') + '">' + esc(stanjeL(p.stanja[x])) + '</span></div><div>' + esc((p.komentarji || {})[x]) + '</div></li>'; }).join('') + '</ul>' : '<p class="hint">Vsa oprema je v redu.</p>') + '</section>';
     if (p.poskodbe || p.opombe) h += '<section class="card stack">' + (p.poskodbe ? '<div><span class="lbl">Poškodbe karoserije</span><p>' + esc(p.poskodbe) + '</p></div>' : '') + (p.opombe ? '<div><span class="lbl">Ostale posebnosti</span><p>' + esc(p.opombe) + '</p></div>' : '') + '</section>';
@@ -917,7 +946,7 @@ A.addEventListener('input', function (e) {
   var t = e.target;
   if (draft && t.closest && t.closest('#hf')) touched = true;
   if (t.dataset && t.dataset.f && draft) {
-    setPath(draft, t.dataset.f, t.value); t.classList.remove('invalid'); var f = t.closest('.field'); if (f) f.classList.remove('invalid'); if (t.dataset.f === 'poskodbe') showFotoBox(); saveSoon();
+    setPath(draft, t.dataset.f, t.value); if (t.dataset.f.indexOf('kisik.') === 0) updKisik(); t.classList.remove('invalid'); var f = t.closest('.field'); if (f) f.classList.remove('invalid'); if (t.dataset.f === 'poskodbe') showFotoBox(); saveSoon();
   } else if (t.dataset && t.dataset.kom && draft) {
     draft.komentarji[t.dataset.kom] = t.value; t.classList.remove('invalid'); saveSoon();
   } else if (t.dataset && t.dataset.zd && draft) {
@@ -1076,9 +1105,9 @@ function loadDostop(user) {
   if (!S.online) { S.dostopSrc = 'brez povezave, shranjena vrednost'; return Promise.resolve(cached); }
   var q = S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
     var raw = d.exists && d.data().dostop != null ? String(d.data().dostop) : '', x;
-    if (!d.exists) { x = 'vse'; S.dostopSrc = 'dokument'; }
+    if (!d.exists) { x = 'vse'; S.dostopSrc = 'dokument s tem UID ne obstaja v zbirki uporabniki'; }
     else if (raw === 'vozilo' || raw === 'ambulanta') { x = raw; S.dostopSrc = 'nastavljeno'; }
-    else if (raw === '') { x = 'vse'; S.dostopSrc = 'dokument obstaja'; }
+    else if (raw === '') { x = 'vse'; S.dostopSrc = 'dokument obstaja, polja dostop pa ni'; }
     else { x = 'nic'; S.dostopSrc = 'neveljavna vrednost »' + raw + '« (dovoljeno: vozilo ali ambulanta)'; }
     lsSet(key, x); return x;
   }, function (e) { S.dostopSrc = 'napaka pri branju (' + ((e && e.code) || '?') + '), shranjena vrednost'; return cached; });
