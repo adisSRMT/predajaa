@@ -305,3 +305,10 @@ Nastavitve so v `oprema.js` pod »OPOZORILA ZA AMBULANTO«: besedilo materiala, 
 ## Kisik: jeklenke in zaloga
 
 Pri predaji vozila vpišeš tlak (bar) v vsaki jeklenki; aplikacija sproti izračuna, koliko časa zadošča kisik pri 15 l/min (litri = tlak × prostornina jeklenke). V `oprema.js` pod »KISIK« nastaviš **prostornino (litre) vsake jeklenke**, pretok in rezervni tlak. Zadnja jeklenka je neobvezna, zato vozila s 3 jeklenkami polje pustijo prazno. Za posamezno vozilo lahko v `KISIK_VOZILA` določiš drugačne jeklenke. Izračun je teoretična ocena.
+
+## Vozila 710–719, kisik in ambulanta UC
+
+- **Vrste vozil** so v `oprema.js` pod `VOZILA_PROFIL`: 711, 712, 713, 714 = NRV; 710 in 719 = VUZ. Oznaka vozila v aplikaciji se mora vsebovati to številko (npr. `712` ali `NM-712`). Vozilo, ki ni na seznamu (npr. 715), dobi seznam za NRV. Dodaš ga z vrstico `'715': 'nrv',`.
+- **VUZ** ima poleg splošnega seznama skupino **»Posebna oprema VUZ«** (oprema, ki je NRV ne potrebuje) in **»Dodatna zdravila VUZ«**; dodatni narkotiki so med narkotiki.
+- **Kisik**: jeklenke se imenujejo Kisik 1, Kisik 2, Prenosni kisik in Prenosni respirator. Respirator je obvezen pri vozilih iz `respiratorObvezen` (712, 713, 714, 719), pri ostalih neobvezen. Prostornino jeklenk (litri) preveri v `KISIK`.
+- **Ambulanta (UC)**: seznam vsebuje opremo urgentnega centra po Prilogi 4, točka 7 (monitorji, EKG, aspirator, ventilator, vozički, laboratorij, RTG, CT ...). Pravilnik za UC ne določa seznama zdravil.

@@ -269,10 +269,16 @@ export const ZDRAVILA = NRV.zdravila;
 // Možnosti izmene
 export const IZMENE = ['Dnevna', 'Nočna', '24 h'];
 
-// Kaj se razlikuje od seznama za NRV (to uporablja aplikacija)
+export const NAZIVI_SKUPIN = Object.assign({}, NAZIVI, NAZIVI_Z, {
+  posebnovuz: 'Posebna oprema VUZ', posebnovdz: 'Posebna oprema VDZ', posebnorv: 'Posebna oprema RV',
+  zdravilavuz: 'Dodatna zdravila VUZ', zdravilavdz: 'Dodatna zdravila VDZ', zdravilarv: 'Dodatna zdravila RV'
+});
+
+// Kaj se razlikuje od seznama za NRV (to uporablja aplikacija).
+// Oprema in zdravila, ki jih NRV nima, se pokažejo v skupinah »Posebna oprema ...« in »Dodatna zdravila ...«.
 export function razlika(vrsta) {
   const T = sestavi(vrsta), brez = [], dodaj = {}, dodajZdravila = {};
-  const primerjaj = function (osn, nov, sep, cilj) {
+  const primerjaj = function (osn, nov, sep, cilj, kam) {
     const O = {}, N = {};
     osn.forEach(function (g) { g.postavke.forEach(function (x) { O[g.id + sep + x[0]] = x[1]; }); });
     nov.forEach(function (g) { g.postavke.forEach(function (x) { N[g.id + sep + x[0]] = x[1]; }); });
@@ -281,14 +287,19 @@ export function razlika(vrsta) {
       g.postavke.forEach(function (x) {
         const k = g.id + sep + x[0];
         if (O[k] === x[1]) return;
-        (cilj[g.id] = cilj[g.id] || []).push(O[k] ? [x[0] + vrsta, x[1]].concat(x.slice(2)) : x);
+        const id = O[k] ? g.id : kam(g);
+        (cilj[id] = cilj[id] || []).push(O[k] ? [x[0] + vrsta, x[1]].concat(x.slice(2)) : x);
       });
     });
   };
-  primerjaj(NRV.skupine, T.skupine, '.', dodaj);
-  primerjaj(NRV.zdravila, T.zdravila, '_', dodajZdravila);
+  primerjaj(NRV.skupine, T.skupine, '.', dodaj, function () { return 'posebno' + vrsta; });
+  primerjaj(NRV.zdravila, T.zdravila, '_', dodajZdravila, function (g) { return g.id === 'narkotiki' ? g.id : 'zdravila' + vrsta; });
   return { brez: brez, dodaj: dodaj, dodajZdravila: dodajZdravila };
 }
+
+// Oznaka vozila se ujema s ključem: povsem enaka, ali pa ključ (številka) nastopa v oznaki, npr. '712' ujame tudi 'NM-712'.
+const ujema = (k, oznaka) => String(oznaka) === k || (/^[0-9]+$/.test(k) && new RegExp('(^|[^0-9])' + k + '([^0-9]|$)').test(String(oznaka)));
+const najdi = (obj, oznaka) => Object.keys(obj).find(function (k) { return ujema(k, oznaka); });
 
 // ======================================================================
 //  VRSTA VOZILA ZA VSAKO VOZILO (po OZNAKI, kot je v aplikaciji)
@@ -297,6 +308,8 @@ export function razlika(vrsta) {
 //  'NM-12': 'rv',
 // ======================================================================
 export const VOZILA_PROFIL = {
+  '711': 'nrv', '712': 'nrv', '713': 'nrv', '714': 'nrv',
+  '710': 'vuz', '719': 'vuz'
 };
 
 // ======================================================================
@@ -310,16 +323,18 @@ export const VOZILA_PROFIL = {
 export const IZJEME = {
 };
 
-export const RAZLIKE = {};
-new Set(Object.keys(VOZILA_PROFIL).concat(Object.keys(IZJEME))).forEach(function (oz) {
-  const p = VOZILA_PROFIL[oz];
-  const r = p && p !== 'nrv' ? razlika(p) : { brez: [], dodaj: {}, dodajZdravila: {} }, j = IZJEME[oz] || {};
+export const RAZLIKE = {};   // zastarelo, aplikacija uporablja razlikaZa()
+export function razlikaZa(oznaka) {
+  const kp = najdi(VOZILA_PROFIL, oznaka), kj = najdi(IZJEME, oznaka);
+  if (kp === undefined && kj === undefined) return null;
+  const p = kp !== undefined ? VOZILA_PROFIL[kp] : 'nrv', j = kj !== undefined ? IZJEME[kj] : {};
+  const r = p !== 'nrv' ? razlika(p) : { brez: [], dodaj: {}, dodajZdravila: {} };
   r.brez = r.brez.concat(j.brez || []);
   ['dodaj', 'dodajZdravila'].forEach(function (k) {
     Object.keys(j[k] || {}).forEach(function (g) { r[k][g] = (r[k][g] || []).concat(j[k][g]); });
   });
-  RAZLIKE[oz] = r;
-});
+  return r;
+}
 
 // ======================================================================
 //  AMBULANTA
@@ -380,13 +395,40 @@ export const AMBULANTA = {
       ['maske', 'Maske'],
       ['predpasniki', 'Predpasniki']
     ]},
-    { id: 'oprema', naziv: 'Medicinska oprema', postavke: [
-      ['defi', 'Defibrilator (samotest OK)'],
+    // Oprema UC po Prilogi 4, točka 7 Pravilnika (UC = urgentni center). Količine prilagodi potrebam.
+    { id: 'oprema', naziv: 'Oprema UC po pravilniku', postavke: [
+      ['monpostaja', 'Centralna nadzorna monitorska postaja'],
+      ['defi', 'Monitor/defibrilator s sodobnimi moduli (samotest OK)'],
+      ['vitalni', 'Monitor vitalnih funkcij (EKG, NIBP, invazivni tlak, SpO2)'],
       ['ekg', 'EKG aparat'],
+      ['aspirator', 'Električni aspirator'],
+      ['stisi', 'Mehanska naprava za stise prsnega koša'],
+      ['ventilator', 'Prenosni ventilator s sodobnimi moduli'],
+      ['kisiksistem', 'Sistem za dovajanje kisika'],
+      ['videolar', 'Videolaringoskop s standardnim naborom lopatic'],
+      ['crpalka', 'Infuzijska črpalka'],
+      ['perfuzor', 'Perfuzor'],
+      ['grelnik', 'Grelnik infuzijskih raztopin (prenosni ali stacionarni)'],
+      ['karboksi', 'Pulzni karboksioksimeter (senzorji različnih velikosti)'],
+      ['ultrazvok', 'Ultrazvok (prenosni ali na vozičku)'],
+      ['luc', 'Pregledna luč (na kolesih)'],
+      ['radio', 'Fiksna radijska postaja'],
       ['tlak', 'Merilnik tlaka'],
-      ['oksimeter', 'Pulzni oksimeter'],
-      ['glukometer', 'Glukometer'],
-      ['aspirator', 'Aspirator']
+      ['glukometer', 'Glukometer']
+    ]},
+    { id: 'diagnostika', naziv: 'Diagnostika (24 ur na dan, vse dni v letu)', postavke: [
+      ['lab', 'Klinični laboratorij'],
+      ['rtg', 'RTG aparat'],
+      ['ct', 'CT aparat (vsaj v sklopu bolnišnice)']
+    ]},
+    { id: 'vozicki', naziv: 'Vozički in postelje', postavke: [
+      ['dnevna', 'Dnevna postelja za opazovalnico'],
+      ['kirurski', 'Voziček za kirurško oskrbo'],
+      ['lezeci', 'Ležeči voziček za pregled pacienta'],
+      ['sedeci', 'Sedeči voziček'],
+      ['nega', 'Voziček za nego pacientov'],
+      ['material', 'Voziček za pripomočke, material in zdravila'],
+      ['reanimacija', 'Voziček za reanimacijsko opremo, pripomočke in material']
     ]}
   ],
   zdravila: [
@@ -473,21 +515,28 @@ export function opozorilo(danes) {
 //  Ob predaji se vpiše tlak (bar) v vsaki jeklenki; aplikacija izračuna
 //  zalogo: litri = (tlak - rezerva) x prostornina jeklenke, ure = litri / pretok.
 //  PROSTORNINO (litri) vsake jeklenke preveri po napisu na jeklenki.
-//  Zadnja jeklenka je neobvezna (vozila s 3 jeklenkami jo pustijo prazno).
-//  rezervaBar: tlak, ki ga ne šteješ kot uporabnega (npr. 20). Izračun je
-//  teoretičen (idealni plin) in pomeni oceno, ne zagotovila.
+//  Prenosni respirator je OBVEZEN pri vozilih iz seznama respiratorObvezen
+//  (po oznaki), pri ostalih je neobvezen. rezervaBar: tlak, ki ga ne šteješ
+//  kot uporabnega (npr. 20). Izračun je teoretična ocena.
 // ======================================================================
 export const KISIK = {
   pretok: 15,
   rezervaBar: 0,
+  respiratorObvezen: ['712', '713', '714', '719'],
   jeklenke: [
-    { id: 'stac', naziv: 'Stacionarna jeklenka 1', litri: 10 },
-    { id: 'stac2', naziv: 'Stacionarna jeklenka 2', litri: 10 },
-    { id: 'prenosna', naziv: 'Prenosna jeklenka', litri: 2 },
-    { id: 'rezerva', naziv: 'Rezervna jeklenka', litri: 10, neobvezno: true }
+    { id: 'stac', naziv: 'Kisik 1', litri: 10 },
+    { id: 'stac2', naziv: 'Kisik 2', litri: 10 },
+    { id: 'prenosna', naziv: 'Prenosni kisik', litri: 2 },
+    { id: 'rezerva', naziv: 'Prenosni respirator', litri: 2, neobvezno: true }
   ]
 };
-// Drugačne jeklenke za posamezno vozilo (po oznaki), enak zapis kot zgoraj:
-//  'NM-12': [ { id: 'stac', naziv: 'Jeklenka 1', litri: 10 }, ... ],
+// Povsem drugačne jeklenke za posamezno vozilo (po oznaki), enak zapis kot zgoraj:
+//  '715': [ { id: 'stac', naziv: 'Kisik 1', litri: 10 }, ... ],
 export const KISIK_VOZILA = {
 };
+export function jeklenkeZa(oznaka) {
+  const k = najdi(KISIK_VOZILA, oznaka);
+  if (k !== undefined) return KISIK_VOZILA[k];
+  const obv = KISIK.respiratorObvezen.some(function (x) { return ujema(x, oznaka); });
+  return KISIK.jeklenke.map(function (j) { return j.id === 'rezerva' ? Object.assign({}, j, { neobvezno: !obv }) : j; });
+}

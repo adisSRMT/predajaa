@@ -1,18 +1,18 @@
 // Predaja vozil – aplikacija. Podatki: Firebase (Firestore + prijava). Seznam opreme in zdravil: oprema.js.
 import { firebaseConfig } from './config.js';
-import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo } from './oprema.js';
+import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo, razlikaZa, jeklenkeZa, NAZIVI_SKUPIN } from './oprema.js';
 
 /* ---------- Podatki o obrazcu ---------- */
 var SKUPINE, ITEMS, TOTAL, ZDR, MEDS, MED_TOTAL, profKey = null;
 /* Oprema po vozilu: standardni seznam (oprema.js) + razlike za to vozilo (RAZLIKE). Ambulanta ima svoj seznam (AMBULANTA). */
 function mixList(base, dod, sep, brez) {
   var out = base.map(function (g) { return Object.assign({}, g, { postavke: (brez.indexOf(g.id) < 0 ? g.postavke.filter(function (p) { return brez.indexOf(g.id + sep + p[0]) < 0; }) : []).concat(dod[g.id] || []) }); });
-  Object.keys(dod).forEach(function (id) { if (!base.some(function (g) { return g.id === id; })) out.push({ id: id, naziv: id, postavke: dod[id] }); });
+  Object.keys(dod).forEach(function (id) { if (!base.some(function (g) { return g.id === id; })) out.push({ id: id, naziv: NAZIVI_SKUPIN[id] || id, postavke: dod[id] }); });
   return out.filter(function (g) { return g.postavke.length; });
 }
 function setProfile(v) {
   var amb = !!(v && v.tip === 'ambulanta'), oz = amb && !!opozorilo(new Date()), key = (amb ? 'a|' : 'v|') + ((v && v.oznaka) || '') + (oz ? '|o' : ''); if (key === profKey) return; profKey = key;
-  var R = (v && RAZLIKE[v.oznaka]) || {}, brez = R.brez || [];
+  var R = (v && razlikaZa(v.oznaka)) || {}, brez = R.brez || [];
   SKUPINE = mixList(amb ? AMBULANTA.skupine.filter(function (g) { return !g.samoOpozorilo || oz; }) : SKUPINE_RAW, R.dodaj || {}, '.', brez).map(function (g) {
     return { id: g.id, naziv: g.naziv, postavke: g.postavke.map(function (p) { return { id: p[0], naziv: p[1] }; }) };
   });
@@ -136,7 +136,7 @@ function opozoriloHTML() {
   return '<section class="card stack" role="alert" style="border-left:6px solid ' + (o.nujno ? '#d92d20' : '#d9780a') + '"><h2>' + esc(o.naslov) + '</h2><p>' + esc(o.besedilo) + '</p></section>';
 }
 /* Kisik: jeklenke po vozilu in izračun zaloge */
-function kisikJ(v) { return (v && KISIK_VOZILA[v.oznaka]) || KISIK.jeklenke; }
+function kisikJ(v) { return (v && jeklenkeZa(v.oznaka)) || KISIK.jeklenke; }
 function kisikInit(v) { var o = {}; kisikJ(v).forEach(function (j) { o[j.id] = ''; }); return o; }
 function fmtCas(min) { var m = Math.round(min), h = Math.floor(m / 60); return (h ? h + ' h ' : '') + (m % 60) + ' min'; }
 function kisikZalog(v, kis) {
