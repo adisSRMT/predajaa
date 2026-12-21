@@ -75,12 +75,21 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .reg{color:var(--muted);font-size:14px}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field>label,.lbl{font:600 13px/1.2 var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=datetime-local],input[type=month],select,textarea{font:inherit;font-size:16px;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);width:100%;min-width:0}
+input[type=text],input[type=email],input[type=password],input[type=number],input[type=datetime-local],input[type=month],select,textarea{font:inherit;font-size:16px;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);width:100%;min-width:0;max-width:100%}
+.rok-box{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;max-width:100%;min-width:0;min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);overflow:hidden;cursor:pointer}
+.rok-box:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.rok-val{font-size:16px;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rok-val.ph{color:var(--muted)}
+.rok-ico{width:20px;height:20px;flex:none;color:var(--muted)}
+.rok-clear{position:relative;z-index:2;flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.rok-clear svg{width:18px;height:18px}
+.rok-clear:active{background:var(--line)}
+.rok-box input[type=month]{position:absolute;inset:0;z-index:1;width:100%;max-width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;opacity:0;cursor:pointer;font-size:16px}
 textarea{min-height:96px;resize:vertical}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .unit{display:flex;align-items:center;gap:8px}
 .unit span{color:var(--muted);font-weight:500}
-.invalid input,.invalid textarea,.invalid .seg,.invalid .pad,input.invalid{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-bg)}
+.invalid input,.invalid select,.invalid textarea,.invalid .seg,.invalid .pad,.invalid .rok-box,input.invalid{border-color:var(--bad);box-shadow:0 0 0 2px var(--bad-bg)}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface-2)}
 .seg-b{appearance:none;border:0;border-right:1px solid var(--line);background:transparent;color:var(--ink);font:600 15px/1.1 var(--font-head);min-height:46px;padding:0 4px;cursor:pointer;min-width:0}
 .seg-b:last-child{border-right:0}
@@ -126,12 +135,21 @@ textarea{min-height:96px;resize:vertical}
 /* Zdravila in narkotiki */
 .med{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
 .med.invalid{border-top-color:var(--bad)}
-.med-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.med-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 12px;flex-wrap:wrap}
+.med-head>div{min-width:0}
+.med-head .chip{flex:none;font-size:12px;line-height:1.5;padding:2px 8px}
+.med-grid .field>label{min-height:3em;display:flex;flex-direction:column;justify-content:flex-end;line-height:1.25}
+.field>label .lbl-sub{display:block;text-transform:none;letter-spacing:0;font-weight:500;font-size:12px;margin-top:2px;white-space:nowrap}
 .med-name{font-weight:600}
 .med-sub{font-weight:400;font-size:.88em;opacity:.75;margin-top:2px}
 .banner{border-radius:8px;padding:10px 12px;font-size:15px;font-weight:600}
 .banner.warn{background:var(--warn-bg);color:var(--warn)}
 .banner.bad{background:var(--bad-bg);color:var(--bad)}
+.med-total,.med-cmp:empty{display:block}
+.med-total:empty,.med-cmp:empty,.med-warn:empty{display:none}
+.stocktable{width:100%;border-collapse:collapse;font-size:14px}
+.stocktable th,.stocktable td{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.stocktable th.num,.stocktable td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .grp.nujno{border:2px solid var(--bad)}
 .nujno-note{font-size:14px;font-weight:600;color:var(--bad)}
 .okmark{width:56px;height:56px;border-radius:50%;background:var(--ok-bg);color:var(--ok);display:grid;place-items:center;font:700 32px/1 var(--font-head)}
@@ -163,4 +181,6 @@ textarea{min-height:96px;resize:vertical}
   .qrcard .oznaka{color:#000}
   .qrcard svg{border:0;max-width:none}
   .qrlink{display:none}
+  .card,.stocktable th,.stocktable td{border-color:#999}
+  .banner{border:1px solid #999}
 }

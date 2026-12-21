@@ -325,6 +325,8 @@ const LOKALNO = {
   esmololaliparalela: { jakost: '100 mg', paralela: 'Esmocard/Brevibloc', enota: 100 }
 };
 const stevilo = (q) => parseFloat(String(q).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+// Merska enota iz količine (npr. '10 mg' -> 'mg', '25.000 i.e.' -> 'i.e.').
+const merskaQ = (q) => String(q || '').replace(/[\d.,\s]+/g, ' ').trim();
 
 // Naslov zdravila (učinkovina + jakost) in paralela (blagovna imena) za prikaz v obrazcu.
 function nazivInParalela(osnovni, q, form, lk) {
@@ -344,7 +346,7 @@ function sestavi(vrsta) {
       const lk = LOKALNO[r[1]], q = r[4 + i], n = lk && lk.enota ? Math.ceil(stevilo(q) / lk.enota - 1e-9) : 0;
       const opis = nazivInParalela(r[2], q, r[3], lk);
       const p = [r[1], opis.naziv];
-      p.push({ kolicina: true, najmanj: Math.max(1, n), podnaslov: opis.podnaslov });
+      p.push({ kolicina: true, najmanj: Math.max(1, n), podnaslov: opis.podnaslov, enota: lk && lk.enota ? lk.enota : 0, merska: merskaQ(q), jakost: (lk && (lk.jakost || lk.ime)) || '', ucinkovina: r[2].replace(/ ali paralela$/, '') });
       return p;
     }) };
     if (g === 'narkotiki') o.narkotik = true;
@@ -357,11 +359,16 @@ const NRV = sestavi('nrv');
 export const SKUPINE = NRV.skupine;
 export const ZDRAVILA = NRV.zdravila;
 
-// Naziv in paralela po id zdravila (za seznam ambulante in dodana zdravila).
+// Naziv, paralela in podatki o enoti po id zdravila (za seznam ambulante in dodana zdravila).
 export const MED_OPIS = {};
+function opisZdravila(osnovni, q, form, lk) {
+  const o = nazivInParalela(osnovni, q, form, lk);
+  return { naziv: o.naziv, podnaslov: o.podnaslov, enota: lk && lk.enota ? lk.enota : 0, merska: merskaQ(q || (lk && lk.jakost) || ''), jakost: (lk && (lk.jakost || lk.ime)) || '', ucinkovina: String(osnovni || '').replace(/ ali paralela$/, '') };
+}
 ZDRAVILA_VRSTICE.forEach(function (r) {
   if (MED_OPIS[r[1]] || !LOKALNO[r[1]]) return;
-  MED_OPIS[r[1]] = nazivInParalela(r[2], r[4], r[3], LOKALNO[r[1]]);
+  const q = r[4] || r[5] || r[6] || r[7] || '';
+  MED_OPIS[r[1]] = opisZdravila(r[2], q, r[3], LOKALNO[r[1]]);
 });
 
 // Možnosti izmene
@@ -555,7 +562,7 @@ export const AMBULANTA = {
 // Naziv in paralela tudi za zdravila, ki so samo na seznamu ambulante (npr. ibuprofen).
 AMBULANTA.zdravila.forEach(function (g) {
   g.postavke.forEach(function (p) {
-    var lk = LOKALNO[p[0]]; if (!MED_OPIS[p[0]] && lk) MED_OPIS[p[0]] = nazivInParalela(p[1], lk.jakost || '', '', lk);
+    var lk = LOKALNO[p[0]]; if (!MED_OPIS[p[0]] && lk) MED_OPIS[p[0]] = opisZdravila(p[1], lk.jakost || '', '', lk);
   });
 });
 

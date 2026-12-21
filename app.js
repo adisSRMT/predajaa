@@ -23,7 +23,7 @@ function setProfile(v) {
       var o = p[2] || {}, lok = MED_OPIS[p[0]] || {};
       var ima = o.kolicina === true || (o.kolicina === undefined && !!lok.naziv);
       var kol = amb ? !!lok.naziv : ima;
-      return { id: p[0], naziv: o.podnaslov !== undefined ? p[1] : (lok.naziv || p[1]), podnaslov: o.podnaslov || lok.podnaslov || '', kolicina: kol, najmanj: kol ? Math.max(1, o.najmanj || (amb ? 1 : 0)) : 0 };
+      return { id: p[0], naziv: o.podnaslov !== undefined ? p[1] : (lok.naziv || p[1]), podnaslov: o.podnaslov || lok.podnaslov || '', kolicina: kol, najmanj: kol ? Math.max(1, o.najmanj || (amb ? 1 : 0)) : 0, enota: o.enota || lok.enota || 0, merska: o.merska || lok.merska || '', jakost: o.jakost || lok.jakost || '', ucinkovina: o.ucinkovina || lok.ucinkovina || String(p[1] || '').replace(/ ali paralela$/, '') };
     }) };
   });
   ZDR.sort(function (a, b) { return (b.narkotik ? 1 : 0) - (a.narkotik ? 1 : 0); });
@@ -192,7 +192,7 @@ function parseRoute() {
   var r;
   if (!h || h === 'vozila') r = { name: 'vozila' };
   else if (h === 'napake' || h === 'zgodovina' || h === 'qr' || h === 'hvala') r = { name: h };
-  else { var m = h.match(/^(v|n|p)-(.+)$/); r = m ? { name: m[1], id: m[2] } : { name: 'vozila' }; }
+  else { var m = h.match(/^(v|n|p|z)-(.+)$/); r = m ? { name: m[1], id: m[2] } : { name: 'vozila' }; }
   if (S.admin) { if (r.name === 'hvala') r = { name: 'vozila' }; }
   else if (r.name === 'hvala') { if (!S.last) r = { name: 'dom' }; }
   else if (r.name !== 'n') r = { name: 'dom' };
@@ -265,11 +265,12 @@ function stopSubs() { S.subs.forEach(function (u) { try { u(); } catch (e) { } }
 
 /* ---------- Vozila (skrbnik) ---------- */
 function vehCard(v) {
-  var z = v.zadnja, n = Object.keys(v.odprte || {}).length, ms = medSummary(v);
+  var z = v.zadnja, n = Object.keys(v.odprte || {}).length, ms = medSummary(v), def = medDeficit(v);
   var sub = [v.tip === 'ambulanta' ? 'Ambulanta' : '', v.registrska, v.enota].filter(Boolean).map(esc).join(' · ');
   var last = z ? '<div class="meta"><span>Zadnja predaja ' + esc(fmtDT(z.cas)) + '</span><span>' + esc(z.oddajnik) + ' → ' + esc(z.prevzemnik) + '</span></div>' : '<div class="meta"><span>Še brez predaje</span></div>';
   var chips = (z && z.km != null ? '<span class="chip num">' + nf(z.km) + ' km</span><span class="chip">Gorivo ' + esc(gorivoL(z.gorivo)) + '</span>' : '') + (n ? '<span class="chip bad">' + n + ' ' + napakeTxt(n) + '</span>' : '<span class="chip ok">Brez odprtih napak</span>') +
-    (ms.poteklo.length ? '<span class="chip bad">Zdravila poteklo: ' + ms.poteklo.length + '</span>' : '') + (ms.mesec.length ? '<span class="chip warn">Poteče ta mesec: ' + ms.mesec.length + '</span>' : '');
+    (ms.poteklo.length ? '<span class="chip bad">Zdravila poteklo: ' + ms.poteklo.length + '</span>' : '') + (ms.mesec.length ? '<span class="chip warn">Poteče ta mesec: ' + ms.mesec.length + '</span>' : '') +
+    (def.length ? '<span class="chip bad">Pod minimumom: ' + def.length + '</span>' : '');
   return '<article class="card stack veh"><div class="veh-head"><a class="oznaka" href="#v-' + esc(v.id) + '">' + esc(v.oznaka) + '</a><span class="reg">' + sub + '</span></div>' + last + '<div class="chips">' + chips + '</div><div class="actions"><a class="btn primary" href="#n-' + esc(v.id) + '">' + (v.tip === 'ambulanta' ? 'Predaja ambulante' : 'Predaja vozila') + '</a><a class="btn secondary" href="#v-' + esc(v.id) + '">Podrobnosti</a></div></article>';
 }
 views.vozila = {
@@ -312,12 +313,95 @@ function medsCard(v) {
   ZDR.forEach(function (g) {
     h += '<div class="stack" style="gap:6px"><span class="lbl">' + esc(g.naziv) + (g.narkotik ? ' · NUJNO' : '') + '</span>';
     g.postavke.forEach(function (p) {
-      var e = z[g.id + '_' + p.id] || {};
-      h += '<div class="row"><span><span class="med-name">' + esc(p.naziv) + '</span>' + (p.podnaslov ? '<br><span class="med-sub">' + esc(p.podnaslov) + '</span>' : '') + (e.kol != null ? '<br><span class="hint">Količina ' + nf(e.kol) + (g.narkotik ? ' · serija ' + esc(e.serija || '—') : '') + '</span>' : '') + '</span>' + rokChip(e.rok) + '</div>';
+      var e = z[g.id + '_' + p.id] || {}, amt = e.kol != null ? medAmtP(p, e.kol) : '';
+      var kol = e.kol != null ? 'Količina ' + nf(e.kol) + (amt ? ' = ' + amt : '') + (p.najmanj ? ' · najmanj ' + medMinP(p) : '') + (g.narkotik ? ' · serija ' + esc(e.serija || '—') : '') : '';
+      h += '<div class="row"><span><span class="med-name">' + esc(p.naziv) + '</span>' + (p.podnaslov ? '<br><span class="med-sub">' + esc(p.podnaslov) + '</span>' : '') + (kol ? '<br><span class="hint">' + kol + '</span>' : '') + '</span>' + rokChip(e.rok) + '</div>';
     });
     h += '</div>';
   });
   return h + '</section>';
+}
+/* ---------- Količine zdravil: mg/ml/i.e., minimum, primerjava, opozorila ---------- */
+function fq(n) { var x = Math.round(Number(n) * 1000) / 1000; return isNaN(x) ? '' : x.toLocaleString('sl-SI'); }
+function medAmtP(p, kol) {
+  var x = Number(kol); if (!p.enota || !p.merska || isNaN(x)) return '';
+  return fq(x * p.enota) + ' ' + p.merska;
+}
+function medMinP(p) { var k = p.najmanj || 0, a = medAmtP(p, k); return a ? k + ' = ' + a : String(k); }
+function medTotalLine(p, kolS) {
+  var s = String(kolS == null ? '' : kolS).trim().replace(',', '.'), x = Number(s);
+  if (!p.enota || !p.merska || s === '' || isNaN(x)) return '';
+  return fq(x) + ' × ' + fq(p.enota) + ' ' + p.merska + ' = ' + medAmtP(p, x);
+}
+function medCmpLine(v, k, p, z) {
+  var parts = [];
+  if (p.najmanj) parts.push('najmanj ' + medMinP(p));
+  var last = storedMed(v, k); if (last && last.kol != null) parts.push('zadnjič ' + nf(last.kol));
+  var s = String(z.kol == null ? '' : z.kol).trim(); if (p.kolicina && s !== '') parts.push('zdaj ' + s.replace('.', ','));
+  return parts.join(' · ');
+}
+function medWarnTxt(p, kolS) {
+  var s = String(kolS == null ? '' : kolS).trim().replace(',', '.'), x = Number(s);
+  if (!p.kolicina || !p.najmanj || s === '' || isNaN(x)) return '';
+  return x > p.najmanj * 3 ? 'Količina je več kot 3-krat večja od najmanjše (' + medMinP(p) + '). Preveri, ali je pravilno.' : '';
+}
+function medBelow(v, zds) {
+  setProfile(v);
+  var out = [];
+  Object.keys(MEDS).forEach(function (k) {
+    var m = MEDS[k]; if (!m.kol || !m.p.najmanj) return;
+    var z = zds[k]; if (!z) return;
+    if (!m.nar && z.st !== 'ok') return;
+    var s = String(z.kol == null ? '' : z.kol).trim().replace(',', '.'); if (s === '' || isNaN(Number(s))) return;
+    var n = Number(s); if (n < m.p.najmanj) out.push({ k: k, m: m, n: n });
+  });
+  return out;
+}
+function updateBelow() {
+  var el = $('#medbelow'); if (!el || !draft || !route) return;
+  var v = voziloById(route.id); if (!v) return;
+  var list = medBelow(v, draft.zd);
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="banner bad">Pod minimumom po pravilniku (' + list.length + '): ' + list.map(function (x) {
+    return esc(x.m.p.naziv) + ': ' + fq(x.n) + ' (najmanj ' + medMinP(x.m.p) + ')';
+  }).join('; ') + '</div>';
+}
+function medDeficit(v) {
+  setProfile(v);
+  var z = v.zdravila || {}, out = [];
+  Object.keys(MEDS).forEach(function (k) {
+    var m = MEDS[k]; if (!m.kol || !m.p.najmanj) return;
+    var e = z[k]; if (!e || e.kol == null) return;
+    var n = Number(e.kol); if (isNaN(n) || n >= m.p.najmanj) return;
+    out.push({ k: k, m: m, n: n });
+  });
+  return out;
+}
+function deficitHTML(v) {
+  var list = medDeficit(v);
+  if (!list.length) return '<section class="card stack"><h2>Zdravila pod minimumom</h2><p class="hint">Vsa zdravila so na ali nad minimumom po pravilniku.</p></section>';
+  return '<section class="card stack"><h2>Zdravila pod minimumom (' + list.length + ')</h2><div class="banner bad">' + list.map(function (x) {
+    return esc(x.m.p.naziv) + ' — ima ' + fq(x.n) + ', najmanj ' + medMinP(x.m.p);
+  }).join('<br>') + '</div></section>';
+}
+function substanceTotals(v) {
+  setProfile(v);
+  var z = v.zdravila || {}, map = {}, order = [];
+  Object.keys(MEDS).forEach(function (k) {
+    var m = MEDS[k]; if (!m.kol || !m.p.enota || !m.p.merska) return;
+    var e = z[k]; if (!e || e.kol == null) return;
+    var n = Number(e.kol); if (isNaN(n) || n <= 0) return;
+    var ime = m.p.ucinkovina || m.p.naziv, key = ime + '|' + m.p.merska;
+    if (!map[key]) { map[key] = { naziv: ime, merska: m.p.merska, vsota: 0, enot: 0, stevilo: 0 }; order.push(key); }
+    map[key].vsota += n * m.p.enota; map[key].enot += n; map[key].stevilo++;
+  });
+  return order.map(function (k) { return map[k]; }).sort(function (a, b) { return String(a.naziv).localeCompare(String(b.naziv), 'sl'); });
+}
+function substancesHTML(v) {
+  var rows = substanceTotals(v);
+  return '<section class="card stack"><h2>Skupna količina učinkovin</h2>' + (rows.length ? '<dl class="kv">' + rows.map(function (r) {
+    return '<dt>' + esc(r.naziv) + '</dt><dd>' + fq(r.vsota) + ' ' + esc(r.merska) + ' <span class="hint">(' + fq(r.enot) + ' enot)</span></dd>';
+  }).join('') + '</dl>' : '<p class="hint">Ni vpisanih količin zdravil.</p>') + '</section>';
 }
 views.v = {
   mount: function () { A.innerHTML = '<div id="vv" class="stack"></div>'; },
@@ -334,13 +418,15 @@ views.v = {
     h += medAlertsHTML(v);
     h += '<section class="card stack"><h2>Odprte napake</h2>' + (open.length ? '<ul class="defects">' + open.map(defectRow).join('') + '</ul>' : '<p class="hint">Na vozilu ni odprtih napak.</p>') + '</section>';
     h += medsCard(v);
+    h += deficitHTML(v);
+    h += substancesHTML(v);
     if (z) {
       h += '<section class="card stack"><h2>Zadnja predaja</h2><dl class="kv"><dt>Čas</dt><dd>' + esc(fmtDT(z.cas)) + '</dd><dt>Izmena</dt><dd>' + esc(z.izmena) + '</dd><dt>Predal</dt><dd>' + esc(z.oddajnik) + '</dd><dt>Prevzel</dt><dd>' + esc(z.prevzemnik) + '</dd>' + (z.km != null ? '<dt>Kilometrina</dt><dd>' + nf(z.km) + ' km</dd><dt>Gorivo</dt><dd>' + esc(gorivoL(z.gorivo)) + '</dd>' : '') + '</dl><a class="btn secondary small" href="#p-' + esc(z.id) + '">Odpri predajo</a></section>';
     }
     if (recent.length) {
       h += '<section class="card"><h2 style="margin-bottom:6px">Zadnje predaje</h2>' + recent.map(function (p) { return '<a class="row link" href="#p-' + esc(p.id) + '"><span>' + esc(fmtDT(p.cas)) + '</span><span class="hint">' + esc(p.oddajnik) + ' → ' + esc(p.prevzemnik) + '</span>' + (p.stNapak ? '<span class="chip bad">Težave: ' + p.stNapak + '</span>' : '<span class="chip ok">V redu</span>') + '</a>'; }).join('') + '</section>';
     }
-    h += '<div class="actions"><a class="btn secondary small" href="#qr">QR koda vozila</a><button type="button" class="btn secondary small" data-act="hide" data-id="' + esc(v.id) + '">Skrij vozilo</button></div>';
+    h += '<div class="actions"><a class="btn secondary small" href="#z-' + esc(v.id) + '">Zaloga za tisk</a><a class="btn secondary small" href="#qr">QR koda vozila</a><button type="button" class="btn secondary small" data-act="hide" data-id="' + esc(v.id) + '">Skrij vozilo</button></div>';
     el.innerHTML = h;
   }
 };
@@ -457,16 +543,19 @@ function medGroupCount(g) { var d = 0; g.postavke.forEach(function (p) { if (med
 function medHTML(v, k) {
   var m = MEDS[k], z = draft.zd[k], e = medEff(v, k), last = storedMed(v, k) || {};
   var minKol = m.kol ? (m.p.najmanj || 0) : 0;
-  var kolPolje = '<div class="field"><label for="m-' + k + '-kol">Količina' + (minKol ? ' (najmanj ' + minKol + ')' : '') + '</label><div class="unit"><input id="m-' + k + '-kol" type="number" inputmode="numeric" min="' + minKol + '" step="1" data-zd="' + k + '|kol" value="' + esc(z.kol) + '"></div>' + (last.kol != null ? '<span class="hint">Zadnjič: ' + nf(last.kol) + '</span>' : '') + '</div>';
+  var wt = medWarnTxt(m.p, z.kol);
+  var kolPolje = '<div class="field"><label for="m-' + k + '-kol">Količina' + (minKol ? '<span class="lbl-sub">(najmanj ' + medMinP(m.p) + ')</span>' : '') + '</label><div class="unit"><input id="m-' + k + '-kol" type="number" inputmode="numeric" min="' + minKol + '" step="1" data-zd="' + k + '|kol" value="' + esc(z.kol) + '"></div>' +
+    (last.kol != null ? '<span class="hint">Zadnjič: ' + nf(last.kol) + '</span>' : '') +
+    '<div class="banner warn med-warn" id="m-' + k + '-warn"' + (wt ? '' : ' hidden') + '>' + esc(wt) + '</div></div>';
+  var razlogPolje = '<div class="field med-razlog"' + (needRazlog(v, k) ? '' : ' hidden') + '><label for="m-' + k + '-raz">Razlog za razliko v količini (zadnjič ' + (last.kol != null ? nf(last.kol) : '—') + ')</label><input id="m-' + k + '-raz" type="text" maxlength="200" data-zd="' + k + '|razlog" value="' + esc(z.razlog) + '"></div>';
   var h = '<div class="med" data-m="' + k + '"><div class="med-head"><div><div class="med-name">' + esc(m.p.naziv) + '</div>' + (m.p.podnaslov ? '<div class="med-sub">' + esc(m.p.podnaslov) + '</div>' : '') + '</div>' + rokChip(e.rok || e.stored) + '</div>';
   if (m.nar) {
-    h += '<div class="grid2">' + kolPolje +
-      '<div class="field"><label for="m-' + k + '-ser">Številka serije</label><input id="m-' + k + '-ser" type="text" maxlength="40" autocapitalize="characters" data-zd="' + k + '|serija" value="' + esc(z.serija) + '">' + (last.serija ? '<span class="hint">Zadnjič: ' + esc(last.serija) + '</span>' : '') + '</div></div>' +
-      '<div class="field med-razlog"' + (needRazlog(v, k) ? '' : ' hidden') + '><label for="m-' + k + '-raz">Razlog za razliko v količini (zadnjič ' + nf(last.kol) + ')</label><input id="m-' + k + '-raz" type="text" maxlength="200" data-zd="' + k + '|razlog" value="' + esc(z.razlog) + '"></div>';
+    h += '<div class="grid2 med-grid">' + kolPolje +
+      '<div class="field"><label for="m-' + k + '-ser">Številka serije</label><input id="m-' + k + '-ser" type="text" maxlength="40" autocapitalize="characters" data-zd="' + k + '|serija" value="' + esc(z.serija) + '">' + (last.serija ? '<span class="hint">Zadnjič: ' + esc(last.serija) + '</span>' : '') + '</div></div>' + razlogPolje;
   } else {
     h += '<div class="seg" role="radiogroup" aria-label="' + esc(m.p.naziv) + '">' + STANJA_Z.map(function (s) { return '<button type="button" class="seg-b' + (z.st === s.v ? ' on ' + s.v : '') + '" role="radio" aria-checked="' + (z.st === s.v) + '" data-act="mst" data-k="' + k + '" data-v="' + s.v + '">' + s.l + '</button>'; }).join('') + '</div>' +
       '<input class="kom" type="text" maxlength="200" placeholder="Kaj manjka? (obvezno)" aria-label="Opis: ' + esc(m.p.naziv) + '" value="' + esc(z.razlog) + '" data-zd="' + k + '|razlog"' + (z.st === 'manjka' ? '' : ' hidden') + '>';
-    if (m.kol && z.st === 'ok') h += kolPolje;
+    if (m.kol && z.st === 'ok') h += kolPolje + razlogPolje;
   }
   var showRok = m.nar ? (String(z.kol).trim() === '' || Number(String(z.kol).replace(',', '.')) > 0) : z.st !== 'manjka';
   var stat = rokStat(e.rok), storedStat = rokStat(e.stored);
@@ -474,8 +563,11 @@ function medHTML(v, k) {
     if (!e.needIn) {
       h += '<div class="row"><span class="hint">Rok uporabe: <b>' + rokFmt(e.stored) + '</b></span><button type="button" class="btn small secondary" data-act="nov" data-k="' + k + '">Zamenjano, nov rok</button></div>';
     } else {
-      h += '<div class="field"><label for="m-' + k + '-rok">Rok uporabe (mesec in leto)</label><input id="m-' + k + '-rok" type="month" placeholder="LLLL-MM" data-zd="' + k + '|rok" value="' + esc(z.rok) + '">' +
-        (e.stored && storedStat === 'poteklo' && !e.rok ? '' : !e.stored ? '<span class="hint">Rok še ni vpisan. Vpiši ga enkrat, aplikacija si ga zapomni.</span>' : '') +
+      var rpv = parseRok(z.rok);
+      h += '<div class="field rok-field"><label for="m-' + k + '-rok">Rok uporabe (mesec in leto)</label><div class="rok-box"><span class="rok-val' + (rpv ? '' : ' ph') + '">' + (rpv ? rokFmt(rpv) : 'Mesec in leto') + '</span>' +
+        (z.rok ? '<button type="button" class="rok-clear" data-act="rok-clear" data-k="' + k + '" aria-label="Izbriši rok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' : '<svg class="rok-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>') +
+        '<input id="m-' + k + '-rok" type="month" data-zd="' + k + '|rok" value="' + esc(z.rok) + '" aria-label="Rok uporabe (mesec in leto)"></div>' +
+        (e.stored && storedStat === 'poteklo' && !e.rok ? '' : !e.stored ? '<span class="hint">Vpiši ga enkrat, aplikacija si ga zapomni.</span>' : '') +
         (z.nov && e.stored && storedStat !== 'poteklo' ? '<button type="button" class="btn small secondary" data-act="nov-ne" data-k="' + k + '" style="align-self:flex-start">Prekliči, rok ostane ' + rokFmt(e.stored) + '</button>' : '') + '</div>';
     }
     if (e.rok && stat === 'mesec') h += '<div class="banner warn">Opozorilo! Ta mesec poteče to zdravilo.</div>';
@@ -497,7 +589,21 @@ function updateMedGroup(gid) {
 }
 function refreshMed(k) {
   var el = $('.med[data-m="' + k + '"]'), v = voziloById(route.id); if (!el || !v) return;
-  el.outerHTML = medHTML(v, k); updateMedGroup(MEDS[k].g.id); updateProgress(); saveSoon();
+  el.outerHTML = medHTML(v, k); updateMedGroup(MEDS[k].g.id); updateProgress(); updateBelow(); saveSoon();
+}
+function updateMedLive(k) {
+  var v = voziloById(route.id); if (!v || !draft) return;
+  var m = MEDS[k], z = draft.zd[k], med = $('.med[data-m="' + k + '"]');
+  if (med) {
+    var we = $('#m-' + k + '-warn'), wt = medWarnTxt(m.p, z.kol); if (we) { we.textContent = wt; we.hidden = !wt; }
+    var rz = $('.med-razlog', med);
+    if (rz) {
+      var lbl = $('label', rz), last = storedMed(v, k);
+      if (lbl) lbl.textContent = 'Razlog za razliko v količini (zadnjič ' + (last && last.kol != null ? nf(last.kol) : '—') + ')';
+      rz.hidden = !needRazlog(v, k);
+    }
+  }
+  updateMedGroup(m.g.id); updateProgress(); updateBelow(); saveSoon();
 }
 function updateProgress() {
   var d = 0; Object.keys(ITEMS).forEach(function (k) { if (draft.stanja[k]) d++; });
@@ -534,6 +640,7 @@ function buildForm(v) {
   var h = '<form id="hf" class="stack" novalidate autocomplete="off">' + (S.admin ? '<a class="back" href="#v-' + esc(v.id) + '">← ' + esc(v.oznaka) + '</a>' : '<a class="back" href="#vozila">← Izbira vozila</a>') +
     '<div><h1>' + (amb ? 'Predaja ambulante ' : 'Predaja vozila ') + esc(v.oznaka) + '</h1>' + (saved ? '<p class="hint">Nadaljuješ nedokončano predajo.</p>' : '') + '</div>';
   h += medAlertsHTML(v);
+  h += '<div id="medbelow" role="status"></div>';
   if (amb) h += opozoriloHTML();
   if (open.length) h += '<section class="card stack"><h2>Odprte napake na vozilu (' + open.length + ')</h2><ul class="defects">' + open.map(defectRow).join('') + '</ul></section>';
   h += '<datalist id="ljudje">' + peopleList() + '</datalist>';
@@ -560,7 +667,7 @@ function buildForm(v) {
     '<div class="field" data-field="podpis2"><span class="lbl">Podpis prevzemnika</span><div class="pad"><canvas width="480" height="160" id="pad2" aria-label="Polje za podpis prevzemnika"></canvas></div><button type="button" class="btn secondary small" data-act="clrpad" data-p="2" style="align-self:flex-start">Počisti</button></div></section>';
   h += '<div id="issues"></div><div class="submitbar"><span class="hint" id="prog"></span><button type="submit" class="btn primary" id="sbtn">Oddaj predajo</button></div></form>';
   A.innerHTML = h; updKisik();
-  updateProgress();
+  updateProgress(); updateBelow();
   setupPad($('#pad1'), 'podpis1'); setupPad($('#pad2'), 'podpis2');
 }
 function setupPad(canvas, key) {
@@ -623,13 +730,21 @@ function validate() {
   var nocom = Object.keys(ITEMS).filter(function (k) { return d.stanja[k] && d.stanja[k] !== 'ok' && !(d.komentarji[k] || '').trim(); });
   if (nocom.length) add(nocom.map(function (k) { return 'kom.' + k; }), 'Pri težavah manjka opis: ' + nocom.length);
   /* ostala zdravila */
-  var mUnr = [], mMan = [], mMiss = [], mBad = [], mKol = [], mMin = [];
+  var mUnr = [], mMan = [], mMiss = [], mBad = [], mKol = [], mMin = [], mRaz = [];
   Object.keys(MEDS).forEach(function (k) {
     if (MEDS[k].nar) return;
     var zz = d.zd[k];
     if (!zz.st) { mUnr.push(k); return; }
     if (zz.st === 'manjka') { if (!zz.razlog.trim()) mMan.push(k); return; }
-    if (MEDS[k].kol) { var kk = String(zz.kol).trim().replace(',', '.'), kn = Number(kk); if (kk === '' || isNaN(kn) || kn < 0 || Math.floor(kn) !== kn) mKol.push(k); else if (kn < MEDS[k].p.najmanj) mMin.push(k); }
+    if (MEDS[k].kol) {
+      var kk = String(zz.kol).trim().replace(',', '.'), kn = Number(kk);
+      if (kk === '' || isNaN(kn) || kn < 0 || Math.floor(kn) !== kn) mKol.push(k);
+      else if (kn < MEDS[k].p.najmanj) mMin.push(k);
+      else if (zz.st === 'ok') {
+        var lastK2 = (storedMed(v, k) || {}).kol;
+        if (lastK2 != null && kn !== Number(lastK2) && !zz.razlog.trim()) mRaz.push(k);
+      }
+    }
     var rp = rokProblem(k); if (rp === 'miss') mMiss.push(k); else if (rp === 'bad') mBad.push(k);
   });
   function zk(a) { return a.map(function (k) { return 'zd.' + k; }); }
@@ -637,6 +752,7 @@ function validate() {
   if (mMan.length) add(zk(mMan), 'Pri zdravilih, ki manjkajo, manjka opis: ' + mMan.length);
   if (mKol.length) add(zk(mKol), 'Manjka količina pri zdravilih: ' + mKol.length);
   if (mMin.length) add(zk(mMin), 'Količina pri zdravilih je pod najmanjšo dovoljeno: ' + mMin.length);
+  if (mRaz.length) add(zk(mRaz), 'Pri spremembi količine manjka razlog: ' + mRaz.length);
   if (mMiss.length) add(zk(mMiss), 'Manjka rok uporabe pri zdravilih: ' + mMiss.length);
   if (mBad.length) add(zk(mBad), 'Neveljaven ali potekel rok uporabe pri zdravilih: ' + mBad.length);
   if (d.foto.length && !d.poskodbe.trim()) add('poskodbe', 'Pri fotografijah opiši poškodbo');
@@ -685,7 +801,13 @@ function submitForm() {
     } else {
       rec.st = zz.st; inStock = zz.st === 'ok';
       if (zz.st === 'manjka') rec.razlog = zz.razlog.trim();
-      if (m.kol && inStock) rec.kol = Number(String(zz.kol).replace(',', '.'));
+      if (m.kol && inStock) {
+        rec.kol = Number(String(zz.kol).replace(',', '.'));
+        if (last.kol != null && rec.kol !== Number(last.kol)) {
+          rec.prej = Number(last.kol); rec.razlog = zz.razlog.trim();
+          opoz.push({ k: k, naziv: m.p.naziv, tip: 'razlika', prej: rec.prej, kol: rec.kol, razlog: rec.razlog });
+        }
+      }
     }
     if (inStock) {
       rec.rok = e.rok;
@@ -812,7 +934,7 @@ function medDetailHTML(p) {
   return groups.map(function (g) {
     return '<section class="card stack"><h2>' + esc(g.naziv) + (g.nar ? ' <span class="chip bad">NUJNO</span>' : '') + '</h2>' + g.rows.map(function (r) {
       var line = g.nar ? 'Količina ' + nf(r.kol) + ' · serija ' + esc(r.serija || '—') : (r.st === 'ok' ? (r.kol != null ? 'Količina ' + nf(r.kol) : '') : esc(r.razlog || ''));
-      var extra = r.razlog && g.nar ? '<div class="hint">Razlika: prej ' + nf(r.prej) + ', zdaj ' + nf(r.kol) + '. Razlog: ' + esc(r.razlog) + '</div>' : '';
+      var extra = r.razlog && r.prej != null ? '<div class="hint">Razlika: prej ' + nf(r.prej) + ', zdaj ' + nf(r.kol) + '. Razlog: ' + esc(r.razlog) + '</div>' : '';
       return '<div class="stack" style="gap:2px"><div class="row"><b>' + esc(r.naziv) + '</b>' + (r.rok ? rokChip(r.rok) : '<span class="chip ' + (r.st === 'ok' ? 'ok' : 'warn') + '">' + (r.st === 'ok' ? 'V redu' : 'Manjka') + '</span>') + '</div>' + (line ? '<div class="hint">' + line + '</div>' : '') + extra + '</div>';
     }).join('') + '</section>';
   }).join('');
@@ -855,6 +977,59 @@ views.p = {
     var one = function (s, l) { return /^data:image\/png;base64,/.test(s || '') ? '<div class="field"><span class="lbl">' + l + '</span><img class="sig" alt="' + l + '" src="' + esc(s) + '"></div>' : ''; };
     h += '<section class="card stack"><h2>Podpisa</h2>' + (sg === 'nalagam' || sg === undefined ? '<p class="hint">Nalagam podpise …</p>' : sg ? one(sg.podpis1, 'Oddajnik') + one(sg.podpis2, 'Prevzemnik') : '<p class="hint">Podpisi niso na voljo (morda si brez povezave).</p>') + '</section>';
     el.innerHTML = h;
+  }
+};
+
+/* ---------- Zaloga zdravil za tisk (skrbnik) ---------- */
+function stockRows(v) {
+  setProfile(v);
+  var z = v.zdravila || {}, rows = [];
+  Object.keys(MEDS).forEach(function (k) {
+    var m = MEDS[k]; if (!m.kol) return;
+    var e = z[k]; if (!e || e.kol == null) return;
+    var n = Number(e.kol); if (isNaN(n)) return;
+    rows.push({ k: k, naziv: m.p.naziv, podnaslov: m.p.podnaslov || '', kol: n, amt: medAmtP(m.p, n), min: medMinP(m.p), nar: m.nar, serija: e.serija || '', rok: e.rok || '', pod: n < (m.p.najmanj || 0) });
+  });
+  return rows;
+}
+function stockPrintHTML(v) {
+  var rows = stockRows(v), sub = substanceTotals(v), def = medDeficit(v), danes = new Date();
+  var h = '<div class="actions noprint"><a class="btn secondary small" href="#v-' + esc(v.id) + '">← Nazaj</a><button type="button" class="btn primary small" data-act="print">Natisni / shrani PDF</button><button type="button" class="btn secondary small" data-act="stock-txt" data-id="' + esc(v.id) + '">Prenesi besedilo (.txt)</button></div>' +
+    '<div class="card stack"><h1>Zaloga zdravil — ' + esc(v.oznaka) + '</h1><p class="hint">' + esc([v.tip === 'ambulanta' ? 'Ambulanta' : 'Vozilo', v.registrska, v.enota].filter(Boolean).join(' · ')) + ' · ' + esc(pad2(danes.getDate()) + '. ' + pad2(danes.getMonth() + 1) + '. ' + danes.getFullYear() + ' ' + pad2(danes.getHours()) + ':' + pad2(danes.getMinutes())) + '</p>';
+  h += def.length ? '<div class="banner bad">Pod minimumom (' + def.length + '): ' + def.map(function (x) { return esc(x.m.p.naziv) + ': ' + fq(x.n) + ' (najmanj ' + medMinP(x.m.p) + ')'; }).join('; ') + '</div>' : '<div class="banner warn" style="background:var(--ok-bg);color:var(--ok)">Vsa zdravila so na ali nad minimumom po pravilniku.</div>';
+  h += rows.length ? '<table class="stocktable"><thead><tr><th>Zdravilo</th><th class="num">Količina</th><th class="num">Skupaj</th><th class="num">Najmanj</th><th>Rok</th></tr></thead><tbody>' + rows.map(function (r) {
+    return '<tr><td><b>' + esc(r.naziv) + '</b>' + (r.podnaslov ? '<br><span class="hint">' + esc(r.podnaslov) + '</span>' : '') + (r.nar ? '<br><span class="hint">Serija: ' + esc(r.serija || '—') + '</span>' : '') + '</td><td class="num">' + fq(r.kol) + '</td><td class="num">' + esc(r.amt || '—') + '</td><td class="num">' + esc(r.min) + (r.pod ? ' <span class="chip bad">POD</span>' : '') + '</td><td>' + esc(r.rok ? rokFmt(r.rok) : '—') + '</td></tr>';
+  }).join('') + '</tbody></table>' : '<p class="hint">Ni vpisanih količin zdravil.</p>';
+  if (sub.length) h += '<h2>Skupna količina učinkovin</h2><dl class="kv">' + sub.map(function (r) { return '<dt>' + esc(r.naziv) + '</dt><dd>' + fq(r.vsota) + ' ' + esc(r.merska) + ' <span class="hint">(' + fq(r.enot) + ' enot)</span></dd>'; }).join('') + '</dl>';
+  return h + '</div>';
+}
+function stockTxt(v) {
+  var rows = stockRows(v), sub = substanceTotals(v), def = medDeficit(v), out = [];
+  out.push('ZALOGA ZDRAVIL - ' + v.oznaka);
+  out.push([v.tip === 'ambulanta' ? 'Ambulanta' : 'Vozilo', v.registrska, v.enota].filter(Boolean).join(' · '));
+  out.push('Izpis: ' + new Date().toLocaleString('sl-SI'));
+  out.push('');
+  if (def.length) { out.push('POD MINIMUMOM (' + def.length + '):'); def.forEach(function (x) { out.push('  ' + x.m.p.naziv + ': ' + fq(x.n) + ', najmanj ' + medMinP(x.m.p)); }); out.push(''); }
+  out.push('ZDRAVILA:');
+  rows.forEach(function (r) { out.push('  ' + r.naziv + (r.podnaslov ? ' ' + r.podnaslov : '') + ' | kolicina: ' + fq(r.kol) + (r.amt ? ' | skupaj: ' + r.amt : '') + ' | najmanj: ' + r.min + (r.rok ? ' | rok: ' + rokFmt(r.rok) : '') + (r.nar && r.serija ? ' | serija: ' + r.serija : '')); });
+  out.push('');
+  out.push('SKUPNA KOLICINA UCINKOVIN:');
+  sub.forEach(function (r) { out.push('  ' + r.naziv + ': ' + fq(r.vsota) + ' ' + r.merska + ' (' + fq(r.enot) + ' enot)'); });
+  return out.join('\r\n') + '\r\n';
+}
+function downloadTxt(name, text) {
+  var url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+}
+views.z = {
+  mount: function () { A.innerHTML = '<div id="zs" class="stack"></div>'; },
+  update: function () {
+    var el = $('#zs'); if (!el) return;
+    if (!S.ready.vozila) { el.innerHTML = '<p class="hint">Nalagam …</p>'; return; }
+    var v = voziloById(route.id);
+    if (!v) { el.innerHTML = '<a class="back" href="#vozila">← Vozila</a><div class="card"><h2>Vozilo ni najdeno</h2></div>'; return; }
+    el.innerHTML = stockPrintHTML(v);
   }
 };
 
@@ -961,11 +1136,8 @@ A.addEventListener('input', function (e) {
     draft.zd[k][fld] = t.value;
     var med = t.closest('.med'); if (med) med.classList.remove('invalid');
     t.classList.remove('invalid');
-    if (fld === 'kol' || fld === 'serija') {
-      var rz = med && $('.med-razlog', med), v = voziloById(route.id);
-      if (rz && v) rz.hidden = !needRazlog(v, k);
-      updateMedGroup(MEDS[k].g.id); updateProgress();
-    }
+    if (fld === 'kol' || fld === 'serija') { updateMedLive(k); }
+    if (fld === 'rok') { var rv = med && $('.rok-val', med), rp = parseRok(t.value); if (rv) { rv.textContent = rp ? rokFmt(rp) : (t.value || 'Mesec in leto'); rv.classList.toggle('ph', !rp && !t.value); } }
     saveSoon();
   } else if (t.id === 'close-text') { S.closingText = t.value; }
 });
@@ -1014,6 +1186,7 @@ A.addEventListener('click', function (e) {
     zg.postavke.forEach(function (p) { var kk = zg.id + '_' + p.id; if (!draft.zd[kk].st) { draft.zd[kk].st = 'ok'; refreshMed(kk); } });
   } else if (a === 'nov' && draft) { draft.zd[k].nov = true; draft.zd[k].rok = ''; refreshMed(k); var ri = $('#m-' + k + '-rok'); if (ri) ri.focus(); }
   else if (a === 'nov-ne' && draft) { draft.zd[k].nov = false; draft.zd[k].rok = ''; refreshMed(k); }
+  else if (a === 'rok-clear' && draft) { draft.zd[k].rok = ''; refreshMed(k); }
   else if (a === 'izmena' && draft) { draft.izmena = v; setSeg('izmena', v); var f1 = $('[data-field="izmena"]'); if (f1) f1.classList.remove('invalid'); saveSoon(); }
   else if (a === 'gorivo' && draft) { draft.gorivo = v; setSeg('gorivo', v); var f2 = $('[data-field="gorivo"]'); if (f2) f2.classList.remove('invalid'); saveSoon(); }
   else if (a === 'clrpad') { var c = $('#pad' + b.dataset.p); if (c && c.clearPad) c.clearPad(); }
@@ -1033,6 +1206,7 @@ A.addEventListener('click', function (e) {
     closeDefect(id);
     S.closing = null; S.closingText = ''; toast('Napaka je zaprta.');
   } else if (a === 'print') { window.print(); }
+  else if (a === 'stock-txt') { var veh3 = voziloById(id); if (veh3) downloadTxt('zaloga-' + id + '.txt', stockTxt(veh3)); }
   else if (a === 'qr-save') {
     var veh = voziloById(id); if (!veh) return;
     downloadSvg('qr-' + id + '.svg', stickerSvg(veh, vehLink(veh)));
