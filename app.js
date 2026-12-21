@@ -553,9 +553,9 @@ function medHTML(v, k) {
     h += '<div class="grid2 med-grid">' + kolPolje +
       '<div class="field"><label for="m-' + k + '-ser">Številka serije</label><input id="m-' + k + '-ser" type="text" maxlength="40" autocapitalize="characters" data-zd="' + k + '|serija" value="' + esc(z.serija) + '">' + (last.serija ? '<span class="hint">Zadnjič: ' + esc(last.serija) + '</span>' : '') + '</div></div>' + razlogPolje;
   } else {
-    h += '<div class="seg" role="radiogroup" aria-label="' + esc(m.p.naziv) + '">' + STANJA_Z.map(function (s) { return '<button type="button" class="seg-b' + (z.st === s.v ? ' on ' + s.v : '') + '" role="radio" aria-checked="' + (z.st === s.v) + '" data-act="mst" data-k="' + k + '" data-v="' + s.v + '">' + s.l + '</button>'; }).join('') + '</div>' +
+    if (m.kol) h += kolPolje;
+    h += razlogPolje + '<div class="seg" role="radiogroup" aria-label="' + esc(m.p.naziv) + '">' + STANJA_Z.map(function (s) { return '<button type="button" class="seg-b' + (z.st === s.v ? ' on ' + s.v : '') + '" role="radio" aria-checked="' + (z.st === s.v) + '" data-act="mst" data-k="' + k + '" data-v="' + s.v + '">' + s.l + '</button>'; }).join('') + '</div>' +
       '<input class="kom" type="text" maxlength="200" placeholder="Kaj manjka? (obvezno)" aria-label="Opis: ' + esc(m.p.naziv) + '" value="' + esc(z.razlog) + '" data-zd="' + k + '|razlog"' + (z.st === 'manjka' ? '' : ' hidden') + '>';
-    if (m.kol && z.st === 'ok') h += kolPolje + razlogPolje;
   }
   var showRok = m.nar ? (String(z.kol).trim() === '' || Number(String(z.kol).replace(',', '.')) > 0) : z.st !== 'manjka';
   var stat = rokStat(e.rok), storedStat = rokStat(e.stored);
