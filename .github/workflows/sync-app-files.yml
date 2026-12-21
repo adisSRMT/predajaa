@@ -1,0 +1,30 @@
+name: Sync app files
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-app-files.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy files from published site
+        run: |
+          curl -fsSL https://predaja-vozil-di1agp.freebuff.site/app.js -o app.js
+          curl -fsSL https://predaja-vozil-di1agp.freebuff.site/oprema.js -o oprema.js
+          curl -fsSL https://predaja-vozil-di1agp.freebuff.site/app.css -o app.css
+          git config user.name "adisSRMT"
+          git config user.email "adissaramati1@gmail.com"
+          git add app.js oprema.js app.css
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update medicine names, parallels, quantities and NMP 2026 minimums"
+            git push
+          fi
