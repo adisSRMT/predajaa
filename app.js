@@ -1,6 +1,6 @@
 // Predaja vozil – aplikacija. Podatki: Firebase (Firestore + prijava). Seznam opreme in zdravil: oprema.js.
 import { firebaseConfig } from './config.js';
-import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo, razlikaZa, jeklenkeZa, NAZIVI_SKUPIN } from './oprema.js';
+import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, MED_OPIS, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo, razlikaZa, jeklenkeZa, NAZIVI_SKUPIN } from './oprema.js';
 
 /* ---------- Podatki o obrazcu ---------- */
 var SKUPINE, ITEMS, TOTAL, ZDR, MEDS, MED_TOTAL, profKey = null;
@@ -19,7 +19,12 @@ function setProfile(v) {
   ITEMS = {}; TOTAL = 0;
   SKUPINE.forEach(function (g) { g.postavke.forEach(function (p) { ITEMS[g.id + '.' + p.id] = { g: g, p: p }; TOTAL++; }); });
   ZDR = mixList(amb ? AMBULANTA.zdravila : ZDRAVILA_RAW, R.dodajZdravila || {}, '_', brez).map(function (g) {
-    return { id: g.id, naziv: g.naziv, narkotik: !!g.narkotik, kolicina: !!g.kolicina, postavke: g.postavke.map(function (p) { return { id: p[0], naziv: p[1], kolicina: !!(p[2] && p[2].kolicina) }; }) };
+    return { id: g.id, naziv: g.naziv, narkotik: !!g.narkotik, kolicina: !!g.kolicina, postavke: g.postavke.map(function (p) {
+      var o = p[2] || {}, lok = MED_OPIS[p[0]] || {};
+      var ima = o.kolicina === true || (o.kolicina === undefined && !!lok.naziv);
+      var kol = amb ? !!lok.naziv : ima;
+      return { id: p[0], naziv: o.podnaslov !== undefined ? p[1] : (lok.naziv || p[1]), podnaslov: o.podnaslov || lok.podnaslov || '', kolicina: kol, najmanj: kol ? Math.max(1, o.najmanj || (amb ? 1 : 0)) : 0 };
+    }) };
   });
   ZDR.sort(function (a, b) { return (b.narkotik ? 1 : 0) - (a.narkotik ? 1 : 0); });
   MEDS = {}; MED_TOTAL = 0;
@@ -308,7 +313,7 @@ function medsCard(v) {
     h += '<div class="stack" style="gap:6px"><span class="lbl">' + esc(g.naziv) + (g.narkotik ? ' · NUJNO' : '') + '</span>';
     g.postavke.forEach(function (p) {
       var e = z[g.id + '_' + p.id] || {};
-      h += '<div class="row"><span>' + esc(p.naziv) + (e.kol != null ? '<br><span class="hint">Količina ' + nf(e.kol) + (g.narkotik ? ' · serija ' + esc(e.serija || '—') : '') + '</span>' : '') + '</span>' + rokChip(e.rok) + '</div>';
+      h += '<div class="row"><span><span class="med-name">' + esc(p.naziv) + '</span>' + (p.podnaslov ? '<br><span class="med-sub">' + esc(p.podnaslov) + '</span>' : '') + (e.kol != null ? '<br><span class="hint">Količina ' + nf(e.kol) + (g.narkotik ? ' · serija ' + esc(e.serija || '—') : '') + '</span>' : '') + '</span>' + rokChip(e.rok) + '</div>';
     });
     h += '</div>';
   });
@@ -349,7 +354,7 @@ function newDraft(v) {
     oddajnik: z.prevzemnik || '', prevzemnik: lsGet('predaja-ime') || '', izmena: '', cas: toLocalInput(new Date()), km: '', gorivo: '',
     kisik: kisikInit(v), defi: '', stanja: {}, komentarji: {}, zd: {}, foto: [], poskodbe: '', opombe: '', podpis1: '', podpis2: ''
   };
-  Object.keys(MEDS).forEach(function (k) { d.zd[k] = { st: '', nov: false, rok: '', kol: '', serija: '', razlog: '' }; });
+  Object.keys(MEDS).forEach(function (k) { d.zd[k] = { st: '', nov: false, rok: '', kol: MEDS[k].kol && MEDS[k].p.najmanj ? String(MEDS[k].p.najmanj) : '', serija: '', razlog: '' }; });
   return d;
 }
 function loadDraft(v) {
@@ -359,7 +364,7 @@ function loadDraft(v) {
     var d = Object.assign(newDraft(v), o.d); d.kisik = Object.assign(kisikInit(v), o.d.kisik || {}); d.stanja = o.d.stanja || {}; d.komentarji = o.d.komentarji || {};
     d.foto = Array.isArray(o.d.foto) ? o.d.foto.filter(function (x) { return typeof x === 'string'; }) : [];
     var base = newDraft(v).zd, sv = o.d.zd || {}; d.zd = {};
-    Object.keys(base).forEach(function (k) { d.zd[k] = Object.assign(base[k], sv[k] || {}); });
+    Object.keys(base).forEach(function (k) { d.zd[k] = Object.assign(base[k], sv[k] || {}); if (String(d.zd[k].kol).trim() === '' && base[k].kol) d.zd[k].kol = base[k].kol; });
     return d;
   } catch (e) { return null; }
 }
@@ -451,17 +456,17 @@ function medDone(k) { var z = draft.zd[k]; if (MEDS[k].nar) return String(z.kol)
 function medGroupCount(g) { var d = 0; g.postavke.forEach(function (p) { if (medDone(g.id + '_' + p.id)) d++; }); return d; }
 function medHTML(v, k) {
   var m = MEDS[k], z = draft.zd[k], e = medEff(v, k), last = storedMed(v, k) || {};
-  var h = '<div class="med" data-m="' + k + '"><div class="med-head"><span class="med-name">' + esc(m.p.naziv) + '</span>' + rokChip(e.rok || e.stored) + '</div>';
+  var minKol = m.kol ? (m.p.najmanj || 0) : 0;
+  var kolPolje = '<div class="field"><label for="m-' + k + '-kol">Količina' + (minKol ? ' (najmanj ' + minKol + ')' : '') + '</label><div class="unit"><input id="m-' + k + '-kol" type="number" inputmode="numeric" min="' + minKol + '" step="1" data-zd="' + k + '|kol" value="' + esc(z.kol) + '"></div>' + (last.kol != null ? '<span class="hint">Zadnjič: ' + nf(last.kol) + '</span>' : '') + '</div>';
+  var h = '<div class="med" data-m="' + k + '"><div class="med-head"><div><div class="med-name">' + esc(m.p.naziv) + '</div>' + (m.p.podnaslov ? '<div class="med-sub">' + esc(m.p.podnaslov) + '</div>' : '') + '</div>' + rokChip(e.rok || e.stored) + '</div>';
   if (m.nar) {
-    h += '<div class="grid2"><div class="field"><label for="m-' + k + '-kol">Količina</label><input id="m-' + k + '-kol" type="number" inputmode="numeric" min="0" step="1" data-zd="' + k + '|kol" value="' + esc(z.kol) + '">' + (last.kol != null ? '<span class="hint">Zadnjič: ' + nf(last.kol) + '</span>' : '') + '</div>' +
+    h += '<div class="grid2">' + kolPolje +
       '<div class="field"><label for="m-' + k + '-ser">Številka serije</label><input id="m-' + k + '-ser" type="text" maxlength="40" autocapitalize="characters" data-zd="' + k + '|serija" value="' + esc(z.serija) + '">' + (last.serija ? '<span class="hint">Zadnjič: ' + esc(last.serija) + '</span>' : '') + '</div></div>' +
       '<div class="field med-razlog"' + (needRazlog(v, k) ? '' : ' hidden') + '><label for="m-' + k + '-raz">Razlog za razliko v količini (zadnjič ' + nf(last.kol) + ')</label><input id="m-' + k + '-raz" type="text" maxlength="200" data-zd="' + k + '|razlog" value="' + esc(z.razlog) + '"></div>';
   } else {
     h += '<div class="seg" role="radiogroup" aria-label="' + esc(m.p.naziv) + '">' + STANJA_Z.map(function (s) { return '<button type="button" class="seg-b' + (z.st === s.v ? ' on ' + s.v : '') + '" role="radio" aria-checked="' + (z.st === s.v) + '" data-act="mst" data-k="' + k + '" data-v="' + s.v + '">' + s.l + '</button>'; }).join('') + '</div>' +
       '<input class="kom" type="text" maxlength="200" placeholder="Kaj manjka? (obvezno)" aria-label="Opis: ' + esc(m.p.naziv) + '" value="' + esc(z.razlog) + '" data-zd="' + k + '|razlog"' + (z.st === 'manjka' ? '' : ' hidden') + '>';
-    if (m.kol && z.st === 'ok') {
-      h += '<div class="field"><label for="m-' + k + '-kol">Količina</label><input id="m-' + k + '-kol" type="number" inputmode="numeric" min="0" step="1" data-zd="' + k + '|kol" value="' + esc(z.kol) + '">' + (last.kol != null ? '<span class="hint">Zadnjič: ' + nf(last.kol) + '</span>' : '') + '</div>';
-    }
+    if (m.kol && z.st === 'ok') h += kolPolje;
   }
   var showRok = m.nar ? (String(z.kol).trim() === '' || Number(String(z.kol).replace(',', '.')) > 0) : z.st !== 'manjka';
   var stat = rokStat(e.rok), storedStat = rokStat(e.stored);
@@ -604,6 +609,7 @@ function validate() {
     var m = MEDS[k]; if (!m.nar) return;
     var zz = d.zd[k], nm = m.p.naziv, kolS = String(zz.kol).trim().replace(',', '.'), kol = Number(kolS), lastK = (storedMed(v, k) || {}).kol;
     if (kolS === '' || isNaN(kol) || kol < 0 || Math.floor(kol) !== kol) add('zd.' + k, 'Narkotik ' + nm + ': vpiši količino (celo število)');
+    else if (m.p.najmanj && kol < m.p.najmanj) add('zd.' + k, 'Narkotik ' + nm + ': količina ne sme biti pod ' + m.p.najmanj);
     else if (!zz.serija.trim()) add('zd.' + k, 'Narkotik ' + nm + ': vpiši številko serije');
     else if (lastK != null && kol !== Number(lastK) && !zz.razlog.trim()) add('zd.' + k, 'Narkotik ' + nm + ': količina se razlikuje od zadnje predaje (' + lastK + '), vpiši razlog');
     else if (kol > 0) {
@@ -617,19 +623,20 @@ function validate() {
   var nocom = Object.keys(ITEMS).filter(function (k) { return d.stanja[k] && d.stanja[k] !== 'ok' && !(d.komentarji[k] || '').trim(); });
   if (nocom.length) add(nocom.map(function (k) { return 'kom.' + k; }), 'Pri težavah manjka opis: ' + nocom.length);
   /* ostala zdravila */
-  var mUnr = [], mMan = [], mMiss = [], mBad = [], mKol = [];
+  var mUnr = [], mMan = [], mMiss = [], mBad = [], mKol = [], mMin = [];
   Object.keys(MEDS).forEach(function (k) {
     if (MEDS[k].nar) return;
     var zz = d.zd[k];
     if (!zz.st) { mUnr.push(k); return; }
     if (zz.st === 'manjka') { if (!zz.razlog.trim()) mMan.push(k); return; }
-    if (MEDS[k].kol) { var kk = String(zz.kol).trim().replace(',', '.'), kn = Number(kk); if (kk === '' || isNaN(kn) || kn < 0 || Math.floor(kn) !== kn) mKol.push(k); }
+    if (MEDS[k].kol) { var kk = String(zz.kol).trim().replace(',', '.'), kn = Number(kk); if (kk === '' || isNaN(kn) || kn < 0 || Math.floor(kn) !== kn) mKol.push(k); else if (kn < MEDS[k].p.najmanj) mMin.push(k); }
     var rp = rokProblem(k); if (rp === 'miss') mMiss.push(k); else if (rp === 'bad') mBad.push(k);
   });
   function zk(a) { return a.map(function (k) { return 'zd.' + k; }); }
   if (mUnr.length) add(zk(mUnr), 'Zdravila brez ocene: ' + mUnr.length);
   if (mMan.length) add(zk(mMan), 'Pri zdravilih, ki manjkajo, manjka opis: ' + mMan.length);
   if (mKol.length) add(zk(mKol), 'Manjka količina pri zdravilih: ' + mKol.length);
+  if (mMin.length) add(zk(mMin), 'Količina pri zdravilih je pod najmanjšo dovoljeno: ' + mMin.length);
   if (mMiss.length) add(zk(mMiss), 'Manjka rok uporabe pri zdravilih: ' + mMiss.length);
   if (mBad.length) add(zk(mBad), 'Neveljaven ali potekel rok uporabe pri zdravilih: ' + mBad.length);
   if (d.foto.length && !d.poskodbe.trim()) add('poskodbe', 'Pri fotografijah opiši poškodbo');

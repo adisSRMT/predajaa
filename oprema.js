@@ -40,7 +40,6 @@ const NAZIVI_Z = {
   oralna: 'Tablete, supozitoriji, pršila in inhalacije'
 };
 const VRSTE = ['nrv', 'vuz', 'vdz', 'rv'];
-const KOLICINA = ['adrenalin', 'naloksan'];   // pri teh zdravilih se ob predaji vpiše tudi količina
 
 const OPREMA = [
   ["posebno", "torakoc", "Atravmatska igla za torakocentezo", "1", "1", "", ""],
@@ -252,62 +251,86 @@ const ZDRAVILA_VRSTICE = [
 //  10 mg pri 1 mg/ml = 10 ampul. Številka 0 pomeni, da se ampule ne računajo.
 //  Zdravila, ki jih tu ni, pokažejo samo količino po pravilniku.
 // ======================================================================
+//  Zapis: id: { jakost (v eni ampuli/enoti), paralela (blagovna imena), enota (količina v eni enoti), ime (cel naslov, če ga želiš spremeniti) }
+//  Naslov v aplikaciji = učinkovina + jakost (npr. »Lorazepam 4 mg«), pod njim pa (paralela) brez krepkega tiska.
 const LOKALNO = {
-  acetilsalicilnakisli: ['Aspegic 500 mg/5 ml', 500],
-  aspirin: ['Aspirin Direct 500 mg tbl.', 500],
-  adenozin: ['Adenocor 3 mg/ml, 2 ml (6 mg)', 6],
-  adrenalin: ['Suprarenin 1 mg/ml', 1],
-  amiodaron: ['Amiocordin/Cordarone 150 mg/3 ml', 150],
-  atropin: ['Atropin 1 mg/ml', 1],
-  bromazepamaliparaleltableta: ['Lexaurin 1,5 mg tbl.', 1.5],
-  butilskopolamin: ['Buscopan 20 mg/ml', 20],
-  deksametazon: ['Dexamethazon 4 mg/ml', 4],
-  diazepam: ['Apaurin 10 mg/2 ml', 10],
-  diazepamrektiola: ['Stesolid rektiola 10 mg (ali 5 mg)', 10],
-  diklofenaksupozitorij: ['Voltaren 25 mg supp.', 25],
-  esketamin: ['Ketanest/Esketamin 25 mg/ml, 2 ml (50 mg)', 50],
-  etomidat: ['Etomidat/Hypnomidate 20 mg/10 ml', 20],
-  fenoterolinipratropiinhalacija: ['Berodual za inhalacije', 20],
-  fentanil: ['Fentanyl 100 µg/2 ml (50 µg/ml)', 0.1],
-  flumazenil: ['Anexate 0,1 mg/ml, 5 ml (0,5 mg)', 0.5],
-  furosemid: ['Edemid/Furosemid Hameln 20 mg/2 ml', 20],
-  nitro: ['Nitrolingual sprej', 0],
-  glukagon: ['Glucagon kit/GlucaGen HypoKit 1 mg', 1],
-  glukoza: ['Glukoza 50 % 20 ml', 20],
-  haloperidol: ['Haldol 5 mg/ml', 5],
-  heparin: ['Heparin', 0],
-  hidrokortizon: ['Solu-Cortef 100 mg', 100],
-  kaptoprilaliparalelatableta: ['Kaptopril 25 mg tbl.', 25],
-  ketoprofen: ['Ketonal 100 mg/2 ml', 100],
-  klemastin: ['Tavegyl 2 mg/2 ml', 2],
-  levetiracetam: ['Keppra 500 mg/5 ml', 500],
-  loratadinaliparalelatableta: ['Claritine/Letizen 10 mg tbl.', 10],
-  lorazepam: ['Temesta/Lorazepam 4 mg/ml', 4],
-  magnezijevsulfat25: ['Magnezijev sulfat 50 % (2 mol/l), 10 ml', 20],
-  metamizol: ['Analgin 500 mg/ml, 5 ml (2500 mg)', 2500],
-  metilprednizolon: ['Solu-Medrol 40 mg', 40],
-  metoklopramid: ['Reglan 10 mg/2 ml', 10],
-  metoksifluran999inhalator: ['Pentrox 99,9 % 3 ml', 3],
-  midazolam: ['Dormicum 5 mg/ml, 10 ml (50 mg)', 50],
-  morfin: ['Morfij 20 mg/ml', 20],
-  naloksan: ['Naloxon 1,8 mg nosno pršilo', 1.8],
-  ondansetron: ['v vozilu imate Granisteron 1 mg/ml', 0],
-  oksitocin: ['Syntocinon 5 i.e./1 ml', 5],
-  pantoprazolaliparale: ['Nolpaza/Pantoprazol 40 mg', 40],
-  paracetamol: ['Paracetamol 1000 mg/100 ml', 1000],
-  paracetamoltableta: ['Daleron 500 mg tbl.', 500],
-  paracetamolsupozitorij: ['Paracetamol 120 mg supp.', 120],
-  piritramid: ['Dipidolor/Piritramid 15 mg/2 ml', 15],
-  propofol: ['Propoven 200 mg/20 ml', 200],
-  rokuronijevbromid: ['Esmeron 50 mg/5 ml', 50],
-  salbutamol: ['Ventolin za inhalacije', 20],
-  suksametonij: ['Lystenon 100 mg/5 ml', 100],
-  tietilperazin: ['Torecan 6,5 mg/ml', 6.5],
-  tramadol: ['Tadol/Tramal 100 mg', 100],
-  traneksaminskakislin: ['Ugurol 500 mg/5 ml', 500],
-  urapidilaliparalela: ['Ebrantyl 25 mg/5 ml', 25]
+  acetilsalicilnakisli: { jakost: '500 mg', paralela: 'Aspegic', enota: 500 },
+  aspirin: { jakost: '500 mg', paralela: 'Aspirin Direct', enota: 500 },
+  adenozin: { jakost: '6 mg', paralela: 'Adenocor', enota: 6 },
+  adrenalin: { jakost: '1 mg/ml', paralela: 'Suprarenin', enota: 1 },
+  amiodaron: { jakost: '150 mg', paralela: 'Amiocordin/Cordarone', enota: 150 },
+  atropin: { jakost: '1 mg/ml', paralela: 'Atropin', enota: 1 },
+  bromazepamaliparaleltableta: { jakost: '1,5 mg', paralela: 'Lexaurin', enota: 1.5 },
+  butilskopolamin: { jakost: '20 mg', paralela: 'Buscopan', enota: 20 },
+  deksametazon: { jakost: '4 mg', paralela: 'Dexamethazon', enota: 4 },
+  diazepam: { jakost: '10 mg', paralela: 'Apaurin', enota: 10 },
+  diazepamrektiola: { jakost: '10 mg', paralela: 'Stesolid', enota: 10 },
+  diklofenaksupozitorij: { jakost: '25 mg', paralela: 'Voltaren', enota: 25 },
+  esketamin: { jakost: '50 mg', paralela: 'Ketanest/Esketamin', enota: 50 },
+  etomidat: { jakost: '20 mg', paralela: 'Etomidat/Hypnomidate', enota: 20 },
+  fenoterolinipratropiinhalacija: { jakost: '20 ml', paralela: 'Berodual', enota: 20 },
+  fentanil: { jakost: '50 µg/ml', paralela: 'Fentanyl', enota: 0.1 },
+  flumazenil: { jakost: '0,5 mg', paralela: 'Anexate', enota: 0.5 },
+  furosemid: { jakost: '20 mg', paralela: 'Edemid/Furosemid Hameln', enota: 20 },
+  nitro: { jakost: '0,4 mg', paralela: 'Nitrolingual', enota: 0 },
+  glukagon: { jakost: '1 mg', paralela: 'Glucagon/GlucaGen HypoKit', enota: 1 },
+  glukoza: { ime: 'Glukoza 50 % 20 ml', paralela: 'Glukoza 50 %', enota: 20 },
+  haloperidol: { jakost: '5 mg/ml', paralela: 'Haldol', enota: 5 },
+  heparin: { jakost: '25.000 i.e./5 ml', paralela: 'Heparin Braun', enota: 0 },
+  hidrokortizon: { jakost: '100 mg', paralela: 'Solu-Cortef', enota: 100 },
+  kaptoprilaliparalelatableta: { jakost: '25 mg', paralela: 'Kaptopril', enota: 25 },
+  ketoprofen: { jakost: '100 mg', paralela: 'Ketonal', enota: 100 },
+  klemastin: { jakost: '2 mg', paralela: 'Tavegyl', enota: 2 },
+  levetiracetam: { jakost: '500 mg', paralela: 'Keppra', enota: 500 },
+  loratadinaliparalelatableta: { jakost: '10 mg', paralela: 'Claritine/Letizen', enota: 10 },
+  lorazepam: { jakost: '4 mg', paralela: 'Temesta/Lorazepam', enota: 4 },
+  magnezijevsulfat25: { ime: 'Magnezijev sulfat 50 % 10 ml', paralela: 'Magnezijev sulfat 50 %', enota: 20 },
+  metamizol: { jakost: '2500 mg', paralela: 'Analgin', enota: 2500 },
+  metilprednizolon: { jakost: '40 mg', paralela: 'Solu-Medrol', enota: 40 },
+  metoklopramid: { jakost: '10 mg', paralela: 'Reglan', enota: 10 },
+  metoksifluran999inhalator: { jakost: '3 ml', paralela: 'Pentrox', enota: 3 },
+  midazolam: { jakost: '50 mg', paralela: 'Dormicum', enota: 50 },
+  morfin: { jakost: '20 mg', paralela: 'Morfij', enota: 20 },
+  naloksan: { jakost: '1,8 mg', paralela: 'Naloxon', enota: 1.8 },
+  ondansetron: { jakost: '', paralela: 'Granisteron 1 mg/ml', enota: 0 },
+  oksitocin: { jakost: '5 i.e.', paralela: 'Syntocinon', enota: 5 },
+  pantoprazolaliparale: { jakost: '40 mg', paralela: 'Nolpaza/Pantoprazol', enota: 40 },
+  paracetamol: { jakost: '1000 mg', paralela: 'Paracetamol', enota: 1000 },
+  paracetamoltableta: { jakost: '500 mg', paralela: 'Daleron', enota: 500 },
+  paracetamolsupozitorij: { jakost: '120 mg', paralela: 'Paracetamol', enota: 120 },
+  piritramid: { jakost: '15 mg', paralela: 'Dipidolor/Piritramid', enota: 15 },
+  propofol: { jakost: '200 mg', paralela: 'Propoven', enota: 200 },
+  rokuronijevbromid: { jakost: '50 mg', paralela: 'Esmeron', enota: 50 },
+  salbutamol: { jakost: '20 ml', paralela: 'Ventolin', enota: 20 },
+  suksametonij: { jakost: '100 mg', paralela: 'Lystenon', enota: 100 },
+  tietilperazin: { jakost: '6,5 mg', paralela: 'Torecan', enota: 6.5 },
+  tramadol: { jakost: '100 mg', paralela: 'Tadol/Tramal', enota: 100 },
+  traneksaminskakislin: { jakost: '500 mg', paralela: 'Ugurol', enota: 500 },
+  urapidilaliparalela: { jakost: '25 mg', paralela: 'Ebrantyl', enota: 25 },
+  bisoprololaliparaleltableta: { jakost: '10 mg', paralela: 'Concor COR/Byol/Borez', enota: 10 },
+  ceftriaksonaliparale: { jakost: '2 g', paralela: 'Ceftriakson Lek/Ceftriaxone Pliva', enota: 2000 },
+  diazepamtableta: { jakost: '10 mg', paralela: 'Apaurin', enota: 10 },
+  dobutamin: { jakost: '250 mg', paralela: 'Dobutamin Hameln', enota: 250 },
+  fenilefrin: { jakost: '10 mg', paralela: 'Phenylephrine Injection BP', enota: 10 },
+  fenoterolinipratropiprsilnik: { jakost: '', paralela: 'Berodual N', enota: 0 },
+  humaniinsulinhitrode: { jakost: '1000 i.e.', paralela: 'Actrapid', enota: 1000 },
+  ibuprofen: { jakost: '400 mg', paralela: 'Ibubel/Ibuprofen Belupo/Brufen', enota: 400 },
+  kalcijevglukonatalip: { jakost: '1 g/10 ml', paralela: 'Kalcijev glukonat B. Braun/S.A.L.F.', enota: 10 },
+  lidokain2: { ime: 'Lidokain 2 % (10 ml)', paralela: 'Lidocaino Normon/Lidokain B. Braun', enota: 10 },
+  metilprednizolontableta: { jakost: '16 mg', paralela: 'Medrol', enota: 16 },
+  noradrenalin: { jakost: '20 mg/10 ml', paralela: 'Noradrenalin Kabi', enota: 20 },
+  salbutamolprsilnik: { jakost: '100 µg', paralela: 'Ventolin', enota: 0 },
+  somatostatinaliparal: { jakost: '3 mg', paralela: 'Somatostatina Normon', enota: 3 },
+  tiopental: { jakost: '1 g', paralela: 'Thiopental VUAB/Inresa', enota: 1000 },
+  esmololaliparalela: { jakost: '100 mg', paralela: 'Esmocard/Brevibloc', enota: 100 }
 };
 const stevilo = (q) => parseFloat(String(q).replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
+
+// Naslov zdravila (učinkovina + jakost) in paralela (blagovna imena) za prikaz v obrazcu.
+function nazivInParalela(osnovni, q, form, lk) {
+  const jedro = (lk && lk.ime) || (osnovni.replace(/ ali paralela$/, '') + ' ' + (lk && lk.jakost ? lk.jakost : q));
+  return { naziv: jedro + (form ? ' (' + form + ')' : ''), podnaslov: lk && lk.paralela ? '(' + lk.paralela + ')' : '' };
+}
 
 const kos = (q) => q === 'V' ? ' (zadostna količina)' : q === '(1)' ? ' (1; lahko v zavodu)' : q === '1' ? '' : ' (' + q + ' kos)';
 
@@ -318,9 +341,10 @@ function sestavi(vrsta) {
   }).filter(function (g) { return g.postavke.length; });
   const zdravila = Object.keys(NAZIVI_Z).map(function (g) {
     const o = { id: g, naziv: NAZIVI_Z[g], postavke: ZDRAVILA_VRSTICE.filter(function (r) { return r[0] === g && r[4 + i]; }).map(function (r) {
-      const lk = LOKALNO[r[1]], q = r[4 + i], n = lk && lk[1] ? Math.ceil(stevilo(q) / lk[1] - 1e-9) : 0;
-      const p = [r[1], r[2] + ' ' + q + (r[3] ? ' (' + r[3] + ')' : '') + (lk ? ' – ' + (n ? 'min. ' + n + ' × ' : '') + lk[0] : '')];
-      if (KOLICINA.indexOf(r[1]) >= 0) p.push({ kolicina: true });
+      const lk = LOKALNO[r[1]], q = r[4 + i], n = lk && lk.enota ? Math.ceil(stevilo(q) / lk.enota - 1e-9) : 0;
+      const opis = nazivInParalela(r[2], q, r[3], lk);
+      const p = [r[1], opis.naziv];
+      p.push({ kolicina: true, najmanj: Math.max(1, n), podnaslov: opis.podnaslov });
       return p;
     }) };
     if (g === 'narkotiki') o.narkotik = true;
@@ -332,6 +356,13 @@ function sestavi(vrsta) {
 const NRV = sestavi('nrv');
 export const SKUPINE = NRV.skupine;
 export const ZDRAVILA = NRV.zdravila;
+
+// Naziv in paralela po id zdravila (za seznam ambulante in dodana zdravila).
+export const MED_OPIS = {};
+ZDRAVILA_VRSTICE.forEach(function (r) {
+  if (MED_OPIS[r[1]] || !LOKALNO[r[1]]) return;
+  MED_OPIS[r[1]] = nazivInParalela(r[2], r[4], r[3], LOKALNO[r[1]]);
+});
 
 // Možnosti izmene
 export const IZMENE = ['Dnevna', 'Nočna', '24 h'];
@@ -347,13 +378,14 @@ export function razlika(vrsta) {
   const T = sestavi(vrsta), brez = [], dodaj = {}, dodajZdravila = {};
   const primerjaj = function (osn, nov, sep, cilj, kam) {
     const O = {}, N = {};
-    osn.forEach(function (g) { g.postavke.forEach(function (x) { O[g.id + sep + x[0]] = x[1]; }); });
-    nov.forEach(function (g) { g.postavke.forEach(function (x) { N[g.id + sep + x[0]] = x[1]; }); });
+    const zapis = function (x) { return JSON.stringify(x.slice(1)); };
+    osn.forEach(function (g) { g.postavke.forEach(function (x) { O[g.id + sep + x[0]] = zapis(x); }); });
+    nov.forEach(function (g) { g.postavke.forEach(function (x) { N[g.id + sep + x[0]] = zapis(x); }); });
     Object.keys(O).forEach(function (k) { if (N[k] !== O[k]) brez.push(k); });
     nov.forEach(function (g) {
       g.postavke.forEach(function (x) {
         const k = g.id + sep + x[0];
-        if (O[k] === x[1]) return;
+        if (O[k] === zapis(x)) return;
         const id = O[k] ? g.id : kam(g);
         (cilj[id] = cilj[id] || []).push(O[k] ? [x[0] + vrsta, x[1]].concat(x.slice(2)) : x);
       });
@@ -519,6 +551,13 @@ export const AMBULANTA = {
     ]}
   ]
 };
+
+// Naziv in paralela tudi za zdravila, ki so samo na seznamu ambulante (npr. ibuprofen).
+AMBULANTA.zdravila.forEach(function (g) {
+  g.postavke.forEach(function (p) {
+    var lk = LOKALNO[p[0]]; if (!MED_OPIS[p[0]] && lk) MED_OPIS[p[0]] = nazivInParalela(p[1], lk.jakost || '', '', lk);
+  });
+});
 
 // ======================================================================
 //  OPOZORILA ZA AMBULANTO: zaloga nujnega materiala pred zaprtjem laboratorija
