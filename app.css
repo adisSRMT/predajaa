@@ -128,6 +128,7 @@ textarea{min-height:96px;resize:vertical}
 .med.invalid{border-top-color:var(--bad)}
 .med-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .med-name{font-weight:600}
+.med-sub{font-weight:400;font-size:.88em;opacity:.75;margin-top:2px}
 .banner{border-radius:8px;padding:10px 12px;font-size:15px;font-weight:600}
 .banner.warn{background:var(--warn-bg);color:var(--warn)}
 .banner.bad{background:var(--bad-bg);color:var(--bad)}
