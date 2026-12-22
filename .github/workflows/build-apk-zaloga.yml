@@ -1,0 +1,112 @@
+name: Build Android APK (Zaloga zdravil)
+
+# Zažene se ročno: zavihek Actions -> Build Android APK (Zaloga zdravil) -> Run workflow.
+# To je ločena aplikacija od Predaje vozil (drug ID, druga ikona), zato se na telefonu namesti ob njej.
+# APK je ovoj okoli spletne aplikacije, zato ga NI treba graditi znova, ko spremeniš spletno aplikacijo.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # potrebno, da se APK objavi pod "Releases"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare config
+        env:
+          ZALOGA_URL: ${{ vars.ZALOGA_URL }}
+        run: node zaloga/apk/prepare.mjs
+
+      - name: Install image tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          RUN_NUMBER=${{ github.run_number }} python3 zaloga/apk/patch_android.py
+          npx cap sync android
+
+      - name: Accept Android licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Sign APK
+        env:
+          KS_B64: ${{ secrets.ZALOGA_ANDROID_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS_SECRET: ${{ secrets.ZALOGA_ANDROID_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          UNSIGNED=$(ls android/app/build/outputs/apk/release/*.apk | head -n1)
+          echo "Built: $UNSIGNED"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          if [ -n "${KS_B64:-}" ] && [ -n "${KS_PASS_SECRET:-}" ]; then
+            KS="$RUNNER_TEMP/release.keystore"
+            export KS_PASS="$(printf '%s' "$KS_PASS_SECRET" | tr -d '[:space:]')"
+            B64CLEAN="$(printf '%s' "$KS_B64" | tr -d '[:space:]')"
+            if ! printf '%s' "$B64CLEAN" | python3 -c 'import base64,sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$KS" 2> "$RUNNER_TEMP/b64.err"; then
+              echo "::error::The signing key (ANDROID_KEYSTORE_BASE64 or ZALOGA_ANDROID_KEYSTORE_BASE64) is not valid base64: $(tail -n1 "$RUNNER_TEMP/b64.err")"
+              exit 1
+            fi
+            ALIAS=$(keytool -list -keystore "$KS" -storepass "$KS_PASS" 2>"$RUNNER_TEMP/kt.err" | awk '/PrivateKeyEntry/{print $1; exit}')
+            if [ -z "$ALIAS" ]; then
+              echo "::error::The signing key cannot be opened. Check the password secret (ANDROID_KEYSTORE_PASSWORD or ZALOGA_ANDROID_KEYSTORE_PASSWORD): $(tail -n2 "$RUNNER_TEMP/kt.err" | tr '\n' ' ')"
+              exit 1
+            fi
+            echo "Signing with your own key (alias $ALIAS)."
+          else
+            echo "::warning::No signing secrets found, so the APK is signed with a throw-away key. Later builds cannot update this install (colleagues would have to uninstall first). See zaloga/README.md."
+            export KS_PASS="$(openssl rand -hex 16)"
+            KS="$RUNNER_TEMP/temp.keystore"
+            ALIAS="zaloga"
+            rm -f "$KS"
+            keytool -genkeypair -keystore "$KS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Zaloga zdravil"
+          fi
+          "$BT/zipalign" -p -f 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+            --out zaloga-zdravil.apk "$RUNNER_TEMP/aligned.apk"
+          "$BT/apksigner" verify --print-certs zaloga-zdravil.apk
+
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zaloga-zdravil-apk
+          path: zaloga-zdravil.apk
+
+      - name: Publish APK under Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete zaloga-apk --cleanup-tag --yes || true
+          gh release create zaloga-apk zaloga-zdravil.apk \
+            --title "Zaloga zdravil - Android APK" \
+            --notes "Namestitvena datoteka za Android. Odpri na telefonu, prenesi zaloga-zdravil.apk in jo namesti. To je ločena aplikacija od Predaje vozil." \
+            --target "$GITHUB_SHA"
+          {
+            echo "### APK za Zalogo zdravil je pripravljen"
+            echo ""
+            echo "Prenos: https://github.com/${GITHUB_REPOSITORY}/releases/download/zaloga-apk/zaloga-zdravil.apk"
+            echo ""
+            echo "Stran z datoteko: https://github.com/${GITHUB_REPOSITORY}/releases/tag/zaloga-apk"
+          } >> "$GITHUB_STEP_SUMMARY"
