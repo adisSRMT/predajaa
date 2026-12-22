@@ -1,0 +1,7 @@
+{
+  "name": "zaloga-zdravil",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zaloga in nabava zdravil za reševalna vozila, ambulanto in reševalno zalogo (PWA, Firebase)."
+}

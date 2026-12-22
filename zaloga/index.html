@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Zaloga zdravil</title>
+<meta name="description" content="Zaloga in nabava zdravil za reševalna vozila, ambulanto in reševalno zalogo">
+<meta name="theme-color" content="#1D5FBF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16202A" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zaloga zdravil">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="../icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top" id="top">
+  <div class="wrap">
+    <div class="brand">
+      <div class="brand-l">
+        <div class="logos">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="../logo-zd.png"><img class="logo-zd" src="../logo-zd-light.png" alt="Zdravstveni dom Brežice" width="585" height="180"></picture>
+          <img class="logo-nmp-s" src="../logo-nmp.png" alt="Nujna medicinska pomoč" width="256" height="256">
+          <b class="brand-title">Zaloga zdravil</b>
+        </div>
+        <span class="who" id="who"></span>
+      </div>
+      <div class="brand-r"><span class="chip" id="sync" hidden></span><button type="button" class="btn small secondary" id="logout" hidden>Odjava</button></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Glavni meni" hidden>
+      <a href="#nabava" data-act="view" data-v="nabava">Nabava<span class="count" id="cnt" hidden></span></a>
+      <a href="#zaloga" data-act="view" data-v="zaloga">Zaloga</a>
+      <a href="#nastavitve" data-act="view" data-v="nastavitve" id="nav-nast">Nastavitve</a>
+    </nav>
+  </div>
+</header>
+<div class="wrap">
+  <div id="notice"></div>
+  <main id="app"><p class="hint">Nalagam …</p></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
