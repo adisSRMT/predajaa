@@ -6,6 +6,8 @@ Aplikacija je v mapi `zaloga/` repozitorija `predajaa` in se odpre na:
 
 **https://adisSRMT.github.io/predajaa/zaloga/**
 
+Ima **svojo ikono** (zeleno, s stekleničko zdravila) in **svoj Android APK**, da je na telefonu ne zamenjaš s Predajo vozil. Obe aplikaciji se lahko namestita ena ob drugi.
+
 ## Kaj zna prva različica
 
 - **Zaloga** po lokacijah in šaržah (šarža, rok uporabe, količina) ter normativ (minimum) za vsako lokacijo.
@@ -40,11 +42,31 @@ Vloga je v Firestore zbirki `uporabniki`, dokument z UID uporabnika, polje `vlog
    - po želji **Dodaj testne podatke** (normativ in šarže za preizkus opozoril),
    - nato ročno dodaj dobavitelje in normative za vsako lokacijo.
 
+## Namestitev na telefon
+
+### iPhone (PWA)
+
+1. Odpri **https://adisSRMT.github.io/predajaa/zaloga/** v **Safariju** na iPhonu.
+2. Tapni **Deli** (kvadrat s puščico navzgor) → **Dodaj na začetni zaslon** → **Dodaj**.
+3. Na začetnem zaslonu se pojavi zelena ikona **Zaloga zdravil**. Odpre se kot samostojna aplikacija (brez naslovne vrstice Safarija) in deluje tudi brez signala.
+
+### Android (APK)
+
+APK je ločena aplikacija (ID `si.zalogazdravil.app`) z lastno zeleno ikono. Odpre isto spletno aplikacijo, zato so podatki in prijava enaki kot na spletu.
+
+1. V GitHub repozitoriju odpri **Actions** → **Build Android APK (Zaloga zdravil)** → **Run workflow**.
+2. Ko teče zeleno, odpri zagon ali **Releases** (oznaka `zaloga-apk`) in prenesi **zaloga-zdravil.apk**:
+   **https://github.com/adisSRMT/predajaa/releases/tag/zaloga-apk**
+3. Na telefonu odpri preneseno datoteko in dovoli namestitev iz tega vira.
+
+Podpisni ključ: uporabi iste skrivnosti kot za Predajo vozil (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`) ali svoja z imenoma `ZALOGA_ANDROID_KEYSTORE_BASE64` in `ZALOGA_ANDROID_KEYSTORE_PASSWORD`. Če skrivnosti ni, se APK podpiše z začasnim ključem (naslednja različica se potem ne more namestiti čez staro).
+
 ## Povezava s Predajo vozil
 
 - Isti Firebase projekt, isti uporabniki in isti GitHub Pages.
 - Lokacije tipa `vozilo` imajo šifro (`sifra`), enako oznaki vozila v Predaji vozil.
 - Skrbnik lahko kadar koli klikne **Uvozi vozila** in doda nova vozila.
+- Pravila baze dovolijo branje zbirke `vozila` vsem prijavljenim uporabnikom, zato lahko aplikacija prebere seznam vozil.
 
 ## Datoteke (mapa `zaloga/`)
 
@@ -53,7 +75,9 @@ Vloga je v Firestore zbirki `uporabniki`, dokument z UID uporabnika, polje `vlog
 - `logika.js` – čista pravila: izračun opozoril, predlog količine, številke naročil, FEFO.
 - `store.js`, `config.js` – ista povezava Firebase kot Predaja vozil.
 - `firestore.rules` – pravila baze (celotna, za obe aplikaciji; enaka so v korenu).
+- `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon-32.png`, `apple-touch-icon.png` – ikone aplikacije (zelena steklenička; ločene od ikon Predaje vozil).
 - `sw.js`, `manifest.webmanifest` – delovanje brez signala in namestitev na telefon.
+- `apk/` – nastavitve in viri za Android APK (SVG ikone, XML, `prepare.mjs`, `patch_android.py`). Gradi ga GitHub Actions (`.github/workflows/build-apk-zaloga.yml`).
 - `test-logika.mjs` – preverjanje pravil: `node zaloga/test-logika.mjs`.
 - `package.json` – samo zato, da Node teče preverjanje kot modul.
 

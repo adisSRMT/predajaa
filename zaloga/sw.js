@@ -1,8 +1,8 @@
 // Service worker: shrani aplikacijo v telefon, da se odpre tudi brez signala.
-// Aplikacija je v mapi /zaloga/ repozitorija predajaa; logotipi in ikone so v korenu repozitorija.
-const CACHE = 'zaloga-v1';
+// Aplikacija je v mapi /zaloga/ repozitorija predajaa; logotipi ustanov so v korenu repozitorija, ikone aplikacije pa v mapi zaloga.
+const CACHE = 'zaloga-v2';
 const CORE = ['./', 'index.html', 'app.css', 'app.js', 'logika.js', 'store.js', 'config.js', 'manifest.webmanifest',
-  '../icon.svg', '../icon-192.png', '../icon-512.png', '../icon-maskable-512.png', '../favicon-32.png', '../apple-touch-icon.png',
+  'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon-32.png', 'apple-touch-icon.png',
   '../logo-zd.png', '../logo-zd-light.png', '../logo-nmp.png'];
 
 self.addEventListener('install', function (e) {
@@ -10,8 +10,7 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+    return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('fetch', function (e) {
   var r = e.request;
