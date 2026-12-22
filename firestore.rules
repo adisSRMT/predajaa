@@ -2,6 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ======================================================================
+    //  Pravila za projekt predaja-vozil (uporabljajo jih Predaja vozil,
+    //  Zaloga zdravil in povezava med njima).
+    // ======================================================================
+
     // Vsak prijavljen uporabnik.
     function prijavljen() {
       return request.auth != null;
@@ -9,7 +14,6 @@ service cloud.firestore {
 
     // Skrbnik: e-poštni naslov je na seznamu spodaj (MALE ČRKE, več naslovov ločiš z vejico),
     // ALI pa ima v zbirki "uporabniki" dokument s svojim UID in poljem vloga = "admin".
-    // Seznam uredi v Firebase konzoli, v zavihku Rules (glej BERI-ME.md, korak 6b).
     function jeAdmin() {
       return request.auth != null
         && (request.auth.token.email in ['skrbnik@gmail.com']
@@ -32,15 +36,13 @@ service cloud.firestore {
     }
 
     // Vloge: vsak lahko prebere samo svoj zapis, nihče ga ne more spremeniti iz aplikacije.
+    // Vloga za Zalogo zdravil je polje "vloga": 'admin', 'nabava', 'operater' ali 'vodja'.
     match /uporabniki/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow list, write: if false;
     }
 
-    // Vozila:
-    //  - seznam vozil in posamezno vozilo lahko bere vsak prijavljen (izbira vozila, QR koda),
-    //  - dodajanje vozil in spreminjanje njihovih podatkov (oznaka, skrivanje) samo skrbnik,
-    //  - ob predaji lahko vsak prijavljen spremeni samo: zadnja, zadnje, zdravila, odprte.
+    // Vozila: seznam in posamezno vozilo bere vsak prijavljen, ureja samo skrbnik.
     match /vozila/{id} {
       allow get, list: if prijavljen();
       allow create: if jeAdmin();
@@ -52,7 +54,6 @@ service cloud.firestore {
     }
 
     // Predaje: vsak prijavljen jih lahko odda, branje samo skrbnik.
-    // Zapisane predaje se ne dajo spremeniti ali izbrisati.
     match /predaje/{id} {
       allow create: if prijavljen() && smeTip(tipVozila(request.resource.data.vozilo));
       allow read: if jeAdmin();
@@ -77,6 +78,64 @@ service cloud.firestore {
     match /napake/{id} {
       allow read, create: if jeAdmin();
       allow update, delete: if false;
+    }
+
+    // ----------------------------------------------------------------------
+    //  Zaloga zdravil (samostojna aplikacija, isti projekt)
+    // ----------------------------------------------------------------------
+
+    // Šifranti: bere vsak prijavljen, ureja samo skrbnik.
+    match /lokacije/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /zdravila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /dobavitelji/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /normativ/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /nastavitve/{id} {
+      allow read: if prijavljen();
+      allow write: if jeAdmin();
+    }
+
+    // Zaloga po šaržah: bere in piše vsak prijavljen (vnos sprememb).
+    match /zaloga/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if jeAdmin();
+    }
+
+    // Spremembe zaloge so dnevnik: zapis se ne spremeni in ne izbriše.
+    match /spremembe/{id} {
+      allow read: if prijavljen();
+      allow create: if prijavljen();
+      allow update, delete: if false;
+    }
+
+    // Opozorila (pod minimumom, potek v 30 dneh, nova sprememba).
+    match /opozorila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if false;
+    }
+
+    // Naročila.
+    match /narocila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if false;
     }
   }
 }

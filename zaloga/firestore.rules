@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ======================================================================
+    //  Pravila za projekt predaja-vozil (uporabljajo jih Predaja vozil,
+    //  Zaloga zdravil in povezava med njima).
+    // ======================================================================
+
+    // Vsak prijavljen uporabnik.
+    function prijavljen() {
+      return request.auth != null;
+    }
+
+    // Skrbnik: e-poštni naslov je na seznamu spodaj (MALE ČRKE, več naslovov ločiš z vejico),
+    // ALI pa ima v zbirki "uporabniki" dokument s svojim UID in poljem vloga = "admin".
+    function jeAdmin() {
+      return request.auth != null
+        && (request.auth.token.email in ['skrbnik@gmail.com']
+            || (exists(/databases/$(database)/documents/uporabniki/$(request.auth.uid))
+                && get(/databases/$(database)/documents/uporabniki/$(request.auth.uid)).data.vloga == 'admin'));
+    }
+
+    // Dostop do vrste predaje: polje dostop v dokumentu uporabniki/UID = 'vozilo' ali 'ambulanta'.
+    // Brez polja (ali brez dokumenta) ima račun dostop do obojega. Skrbnik vedno vse.
+    function mojDostop() {
+      return exists(/databases/$(database)/documents/uporabniki/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/uporabniki/$(request.auth.uid)).data.get('dostop', 'vse')
+        : 'vse';
+    }
+    function smeTip(tip) {
+      return jeAdmin() || mojDostop() == 'vse' || mojDostop() == tip;
+    }
+    function tipVozila(id) {
+      return get(/databases/$(database)/documents/vozila/$(id)).data.get('tip', 'vozilo');
+    }
+
+    // Vloge: vsak lahko prebere samo svoj zapis, nihče ga ne more spremeniti iz aplikacije.
+    // Vloga za Zalogo zdravil je polje "vloga": 'admin', 'nabava', 'operater' ali 'vodja'.
+    match /uporabniki/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Vozila: seznam in posamezno vozilo bere vsak prijavljen, ureja samo skrbnik.
+    match /vozila/{id} {
+      allow get, list: if prijavljen();
+      allow create: if jeAdmin();
+      allow update: if jeAdmin()
+        || (prijavljen() && smeTip(resource.data.get('tip', 'vozilo'))
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['zadnja', 'zadnje', 'zdravila', 'odprte']));
+      allow delete: if false;
+    }
+
+    // Predaje: vsak prijavljen jih lahko odda, branje samo skrbnik.
+    match /predaje/{id} {
+      allow create: if prijavljen() && smeTip(tipVozila(request.resource.data.vozilo));
+      allow read: if jeAdmin();
+      allow update, delete: if false;
+    }
+
+    // Podpisi: enako kot predaje.
+    match /podpisi/{id} {
+      allow create: if prijavljen();
+      allow read: if jeAdmin();
+      allow update, delete: if false;
+    }
+
+    // Fotografije poškodb: vsak prijavljen jih lahko odda, branje samo skrbnik.
+    match /fotke/{id} {
+      allow create: if prijavljen();
+      allow read: if jeAdmin();
+      allow update, delete: if false;
+    }
+
+    // Arhiv odpravljenih napak: samo skrbnik.
+    match /napake/{id} {
+      allow read, create: if jeAdmin();
+      allow update, delete: if false;
+    }
+
+    // ----------------------------------------------------------------------
+    //  Zaloga zdravil (samostojna aplikacija, isti projekt)
+    // ----------------------------------------------------------------------
+
+    // Šifranti: bere vsak prijavljen, ureja samo skrbnik.
+    match /lokacije/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /zdravila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /dobavitelji/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /normativ/{id} {
+      allow read: if prijavljen();
+      allow create, update: if jeAdmin();
+      allow delete: if false;
+    }
+    match /nastavitve/{id} {
+      allow read: if prijavljen();
+      allow write: if jeAdmin();
+    }
+
+    // Zaloga po šaržah: bere in piše vsak prijavljen (vnos sprememb).
+    match /zaloga/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if jeAdmin();
+    }
+
+    // Spremembe zaloge so dnevnik: zapis se ne spremeni in ne izbriše.
+    match /spremembe/{id} {
+      allow read: if prijavljen();
+      allow create: if prijavljen();
+      allow update, delete: if false;
+    }
+
+    // Opozorila (pod minimumom, potek v 30 dneh, nova sprememba).
+    match /opozorila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if false;
+    }
+
+    // Naročila.
+    match /narocila/{id} {
+      allow read: if prijavljen();
+      allow create, update: if prijavljen();
+      allow delete: if false;
+    }
+  }
+}
