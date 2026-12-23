@@ -1,0 +1,21 @@
+name: Fix Zaloga 512 icon
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin
+      - run: rsvg-convert -w 512 -h 512 zaloga/icon.svg -o zaloga/icon-512.png
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add zaloga/icon-512.png
+          git diff --cached --quiet || git commit -m "Regenerate 512 PNG icon from SVG"
+          git push
