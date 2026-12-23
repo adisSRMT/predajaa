@@ -1,6 +1,6 @@
 // Service worker: shrani aplikacijo v telefon, da se odpre tudi brez signala.
 // Aplikacija je v mapi /zaloga/ repozitorija predajaa; logotipi ustanov so v korenu repozitorija, ikone aplikacije pa v mapi zaloga.
-const CACHE = 'zaloga-v2';
+const CACHE = 'zaloga-v3';
 const CORE = ['./', 'index.html', 'app.css', 'app.js', 'logika.js', 'store.js', 'config.js', 'manifest.webmanifest',
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'favicon-32.png', 'apple-touch-icon.png',
   '../logo-zd.png', '../logo-zd-light.png', '../logo-nmp.png'];

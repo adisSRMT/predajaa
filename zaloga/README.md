@@ -6,7 +6,7 @@ Aplikacija je v mapi `zaloga/` repozitorija `predajaa` in se odpre na:
 
 **https://adisSRMT.github.io/predajaa/zaloga/**
 
-Ima **svojo ikono** (zeleno, s stekleničko zdravila) in **svoj Android APK**, da je na telefonu ne zamenjaš s Predajo vozil. Obe aplikaciji se lahko namestita ena ob drugi.
+Ima **svojo ikono** (zelena kapsula s križcem) in **svoj Android APK**, da je na telefonu ne zamenjaš s Predajo vozil. Obe aplikaciji se lahko namestita ena ob drugi.
 
 ## Kaj zna prva različica
 
@@ -75,7 +75,7 @@ Podpisni ključ: uporabi iste skrivnosti kot za Predajo vozil (`ANDROID_KEYSTORE
 - `logika.js` – čista pravila: izračun opozoril, predlog količine, številke naročil, FEFO.
 - `store.js`, `config.js` – ista povezava Firebase kot Predaja vozil.
 - `firestore.rules` – pravila baze (celotna, za obe aplikaciji; enaka so v korenu).
-- `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon-32.png`, `apple-touch-icon.png` – ikone aplikacije (zelena steklenička; ločene od ikon Predaje vozil).
+- `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `favicon-32.png`, `apple-touch-icon.png` – ikone aplikacije (zelena kapsula s križcem; ločene od ikon Predaje vozil).
 - `sw.js`, `manifest.webmanifest` – delovanje brez signala in namestitev na telefon.
 - `apk/` – nastavitve in viri za Android APK (SVG ikone, XML, `prepare.mjs`, `patch_android.py`). Gradi ga GitHub Actions (`.github/workflows/build-apk-zaloga.yml`).
 - `test-logika.mjs` – preverjanje pravil: `node zaloga/test-logika.mjs`.

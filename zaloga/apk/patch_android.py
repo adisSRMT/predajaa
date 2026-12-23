@@ -43,7 +43,7 @@ for root, _, files in os.walk(os.path.join(NATIVE, 'res')):
 print('Ikona: OK')
 
 # 3) Zagonski zaslon: vsak obstoječi splash.png zamenjaj z našo zeleno ikono na svetlem ozadju.
-GLYPH = '''<g fill="#FFFFFF"><rect x="196" y="100" width="120" height="48" rx="14"/><rect x="218" y="142" width="76" height="28"/><rect x="140" y="162" width="232" height="248" rx="44"/></g><g fill="#0B7A63"><rect x="232" y="212" width="48" height="148" rx="10"/><rect x="182" y="262" width="148" height="48" rx="10"/></g>'''
+GLYPH = '''<g transform="rotate(-45 256 256)"><path d="M256 176 H176 A80 80 0 0 0 176 336 H256 Z" fill="#FFFFFF"/><path d="M256 176 H336 A80 80 0 0 1 336 336 H256 Z" fill="#9FF0DA"/><rect x="252" y="176" width="8" height="160" fill="#0B7A63"/><g fill="#0B7A63" transform="rotate(45 176 256)"><rect x="160" y="204" width="32" height="104" rx="10"/><rect x="124" y="240" width="104" height="32" rx="20"/></g></g>'''
 
 def splash_svg(w, h):
     s = round(min(w, h) * 0.24)
@@ -53,7 +53,7 @@ def splash_svg(w, h):
     r = 112 * f
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
             f'<rect width="{w}" height="{h}" fill="#EDF0F3"/>'
-            f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="#0B7A63"/>'
+            f'<rect x="{x}" y="{y}" width="{s}" height="{s}" rx="{r}" fill="#0E8570"/>'
             f'<g transform="translate({x} {y}) scale({f})">{GLYPH}</g></svg>')
 
 n = 0
