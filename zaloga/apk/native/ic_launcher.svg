@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs><linearGradient id="bg" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#16A98C"/><stop offset="1" stop-color="#07604F"/></linearGradient><clipPath id="bgclip"><rect width="512" height="512" rx="112"/></clipPath></defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <defs><clipPath id="bgclip"><rect width="512" height="512" rx="112"/></clipPath></defs>
+  <rect width="512" height="512" rx="112" fill="#0E8570"/>
   <g clip-path="url(#bgclip)"><circle cx="120" cy="96" r="190" fill="#FFFFFF" opacity="0.09"/></g>
   <g transform="rotate(-45 256 256)">
     <path d="M256 176 H176 A80 80 0 0 0 176 336 H256 Z" fill="#FFFFFF"/>
