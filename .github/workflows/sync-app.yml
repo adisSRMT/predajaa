@@ -1,9 +1,6 @@
 name: Posodobi datoteke
 
 on:
-  push:
-    paths:
-      - '.github/workflows/sync-app.yml'
   workflow_dispatch:
 
 permissions:
@@ -16,16 +13,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Prenesi app.js, app.css in sw.js
         run: |
-          curl -fsSL "https://tmpfiles.org/dl/1798102045.737a89dbed02f222/whA0mwiTGzkr/app.js" -o app.js
-          curl -fsSL "https://tmpfiles.org/dl/1798102088.ec941534805f051b/whAfmBiAkyGO/app.css" -o app.css
-          curl -fsSL "https://tmpfiles.org/dl/1798102088.5966d4c1c3c19c50/wDA3mPiSk7Bk/sw.js" -o sw.js
-          grep -q "teden-ekipa" app.js
-          grep -q "imena" app.css
+          curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/app.js" -o app.js
+          curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/app.css" -o app.css
+          curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/sw.js" -o sw.js
       - name: Shrani v repozitorij
         run: |
           git config user.name "adisSRMT"
           git config user.email "adissaramati1@gmail.com"
           git add app.js app.css sw.js
           if git diff --cached --quiet; then echo "Brez sprememb"; exit 0; fi
-          git commit -m "Izboljsaj izbiro imen v razporedu in zapolnitev tedna"
+          git commit -m "Posodobi datoteke iz objavljene razlicice"
           git push
