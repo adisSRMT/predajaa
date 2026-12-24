@@ -626,7 +626,7 @@ function shraniNormativ() {
     .then(function () { toast('Normativ je shranjen.'); render(); }, handleErr);
 }
 
-A.addEventListener('click', function (e) {
+document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-act]'); if (!el) return;
   var a = el.dataset.act, id = el.dataset.id;
   if (a === 'view') { e.preventDefault(); S.view = el.dataset.v; render(); window.scrollTo(0, 0); return; }
