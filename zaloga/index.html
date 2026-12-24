@@ -44,6 +44,33 @@
   <main id="app"><p class="hint">Nalagam …</p></main>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<script>
+// Če se aplikacija ne zažene v 10 s, pokaži sporočilo z napako in gumb za ponovni poskus.
+(function () {
+  var napake = [];
+  window.addEventListener('error', function (e) { if (e && e.message) napake.push(e.message); }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason;
+    napake.push(String((r && (r.message || r.code)) || r || 'neznana napaka'));
+  });
+  setTimeout(function () {
+    if (window.__zalogaStart) return;
+    var a = document.getElementById('app');
+    if (!a || a.textContent.indexOf('Nalagam') < 0) return;
+    a.innerHTML = '';
+    var d = document.createElement('div'); d.className = 'card stack';
+    var h = document.createElement('h2'); h.textContent = 'Aplikacija se ni naložila';
+    var p = document.createElement('p'); p.className = 'hint';
+    p.textContent = 'Preveri povezavo z internetom in poskusi znova.';
+    var m = document.createElement('p'); m.className = 'meta';
+    m.textContent = 'Napaka: ' + (napake.length ? napake.slice(0, 2).join('; ') : 'ni odgovora strežnika');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.textContent = 'Poskusi znova';
+    b.onclick = function () { location.reload(); };
+    d.appendChild(h); d.appendChild(p); d.appendChild(m); d.appendChild(b);
+    a.appendChild(d);
+  }, 10000);
+})();
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
