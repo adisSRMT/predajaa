@@ -16,11 +16,12 @@ jobs:
           curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/app.js" -o app.js
           curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/app.css" -o app.css
           curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/sw.js" -o sw.js
+          curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/razpored-podatki.js" -o razpored-podatki.js
       - name: Shrani v repozitorij
         run: |
           git config user.name "adisSRMT"
           git config user.email "adissaramati1@gmail.com"
-          git add app.js app.css sw.js
+          git add app.js app.css sw.js razpored-podatki.js
           if git diff --cached --quiet; then echo "Brez sprememb"; exit 0; fi
           git commit -m "Posodobi datoteke iz objavljene razlicice"
           git push
