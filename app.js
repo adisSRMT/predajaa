@@ -68,7 +68,7 @@ function toast(m, ms) { var t = $('#toast'); t.textContent = m; t.classList.add(
 function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 function reduceMotion() { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } }
 
-var ICON_QR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/></svg>';
+var ICON_QR = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/></svg>';
 var ICON_MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 /* QR koda vsebuje naslov aplikacije in #n-oznaka vozila. */
 function idFromQr(text) {
@@ -1263,7 +1263,7 @@ function razporedHTML() {
     return '<th>' + esc(danTeden(d)) + '<br>' + esc(d.slice(8) + '.' + d.slice(5, 7)) + '</th>';
   }).join('') + '</tr></thead><tbody>';
   ekipeVidne().forEach(function (e) {
-    h += '<tr><th>' + esc(e.naziv) + '<span class="hint">' + esc((IZMENE_EKIP[e.izmena] || {}).naziv || '') + '</span></th>';
+    h += '<tr><th>' + esc(e.naziv) + '<span class="hint">' + esc((IZMENE_EKIP[e.izmena] || {}).naziv || '') + '</span><button type="button" class="mini" data-act="teden-ekipa" data-e="' + esc(e.id) + '">Vsi dnevi</button></th>';
     dnevi.forEach(function (d) {
       var t = terminZa(d, e.id), izb = (t && t.osebe) || [];
       h += '<td><button type="button" class="cel' + (izb.length ? ' poln' : '') + (t && t.stanje === 'oproščeno' ? ' opr' : '') + '" data-act="cel" data-d="' + esc(d) + '" data-e="' + esc(e.id) + '">' +
@@ -1274,10 +1274,10 @@ function razporedHTML() {
   h += '</tbody></table></div>';
   if (CEL) {
     var e2 = ekipaById(CEL.ekipa) || {}, max = e2.oseb || 2;
-    h += '<section class="card stack"><h2>' + esc(e2.naziv || CEL.ekipa) + ' · ' + esc(CEL.datum) + '</h2><p class="hint">Izberi ' + (max === 1 ? 'eno osebo' : 'do ' + max + ' osebi') + '.</p><div class="seg segwrap">' +
+    h += '<section class="card stack"><h2>' + esc(e2.naziv || CEL.ekipa) + ' · ' + esc(CEL.datum) + '</h2><p class="hint">Tapni ime. Izbrano ime dobi kljukico. Izbereš lahko ' + (max === 1 ? 'eno osebo' : 'do dve osebi') + '.</p><div class="imena">' +
       osebeSeznam().map(function (n) {
         var on = CEL.izbrani.some(function (x) { return istiIme(x, n); });
-        return '<button type="button" class="seg-b' + (on ? ' on' : '') + '" data-act="cel-ime" data-n="' + esc(n) + '" aria-pressed="' + on + '">' + esc(n) + '</button>';
+        return '<button type="button" class="ime' + (on ? ' on' : '') + '" data-act="cel-ime" data-n="' + esc(n) + '" aria-pressed="' + on + '"><span>' + esc(n) + '</span><span class="tick" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
       }).join('') + '</div><div class="rowhead"><button type="button" class="btn primary small" data-act="cel-ok">Shrani</button><button type="button" class="btn secondary small" data-act="cel-oprosceno">Oproščeno</button><button type="button" class="btn secondary small" data-act="cel-izbrisi">Počisti</button><button type="button" class="btn secondary small" data-act="cel-ne">Prekliči</button></div></section>';
   } else {
     h += '<p class="hint">Tapni celico in izberi osebi. Prazna celica pomeni, da ekipa ta dan ne dela. Nočna izmena 19–7 pripada datumu začetka.</p>';
@@ -1417,6 +1417,19 @@ A.addEventListener('click', function (e) {
     if (ix >= 0) CEL.izbrani.splice(ix, 1); else { if (CEL.izbrani.length >= maxO) CEL.izbrani.shift(); CEL.izbrani.push(nm); }
     views.razpored.update();
   } else if (a === 'cel-ok' && CEL) { if (!CEL.izbrani.length) toast('Izberi vsaj eno osebo.'); else { shraniTermin(CEL.datum, CEL.ekipa, CEL.izbrani.slice(), null); CEL = null; } }
+  else if (a === 'teden-ekipa') {
+    var eid = b.dataset.e, vzorec = null;
+    S.razpored.filter(function (t) { return t.ekipa === eid && (t.osebe || []).length; })
+      .sort(function (x, y) { return x.datum < y.datum ? 1 : -1; })
+      .forEach(function (t) { if (!vzorec) vzorec = t.osebe; });
+    if (!vzorec) { toast('Najprej vpiši en dan za to ekipo.'); return; }
+    teden(TEDEN).forEach(function (d) {
+      var t = terminZa(d, eid);
+      if (!t || !(t.osebe || []).length) shraniTermin(d, eid, vzorec.slice(), null);
+    });
+    toast('Teden zapolnjen za ' + imeEkipe(eid) + '.');
+    views.razpored.update();
+  }
   else if (a === 'cel-ne') { CEL = null; views.razpored.update(); }
   else if (a === 'cel-oprosceno' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, (terminZa(CEL.datum, CEL.ekipa) || {}).osebe || [], 'oproščeno'); CEL = null; }
   else if (a === 'cel-izbrisi' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, [], null); CEL = null; }
