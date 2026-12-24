@@ -194,12 +194,15 @@ function showLogin() {
 function fatal(title, text) { setChrome(false); A.innerHTML = '<div class="card stack"><h2>' + esc(title) + '</h2><p>' + text + '</p></div>'; }
 
 function loadVloga(user) {
-  return S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
+  var prava = S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
     var v = d.exists && d.data().vloga ? String(d.data().vloga) : '';
     if (v === 'admin') return { admin: true, vloga: 'admin' };
     if (v === 'vodja' || v === 'operater' || v === 'nabava') return { admin: false, vloga: v };
     return { admin: false, vloga: 'nabava' };
   }, function () { return { admin: false, vloga: 'nabava' }; });
+  // Ce se baza ne odzove v 7 s, nadaljuj s privzeto vlogo, da aplikacija ne obstane na Nalagam ...
+  var cas = new Promise(function (res) { setTimeout(function () { res({ admin: false, vloga: 'nabava', pocasno: true }); }, 7000); });
+  return Promise.race([prava, cas]);
 }
 function startSession(user) {
   S.user = user; S.permNapaka = false; setChrome(true); A.innerHTML = '<p class="hint">Nalagam …</p>'; updateStatus();
@@ -208,6 +211,7 @@ function startSession(user) {
     S.admin = v.admin; S.vloga = v.vloga;
     if (S.view === 'nastavitve' && !smeNastavitve()) S.view = 'nabava';
     $('#who').textContent = (user.email || '') + ' · ' + (VLOGE[S.vloga] || S.vloga);
+    if (v.pocasno) toast('Baza se pocasi odziva. Prikazujem zadnje shranjene podatke.', 6000);
     poslusi();
     render();
   });
@@ -720,22 +724,38 @@ window.addEventListener('offline', updateStatus);
 /* ---------- Zagon ---------- */
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
-  var go = function () { navigator.serviceWorker.register('sw.js').catch(function () { }); };
+  var go = function () {
+    navigator.serviceWorker.register('sw.js').then(function () {
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      if (reg.active) reg.active.postMessage('obnovi');
+    }).catch(function () { });
+  };
   if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
 }
 function init() {
+  window.__zalogaStart = true;
   registerSW();
   if (!configured()) {
     fatal('Aplikacija še ni povezana z bazo', 'Odpri datoteko <b>config.js</b> in vanjo prilepi nastavitve Firebase (glej README.md).');
     return;
   }
+  // Varnostna ura: če se aplikacija v 15 s ne zažene, pokaži sporočilo z gumbom za ponovni poskus.
+  var ura = setTimeout(function () {
+    var el = $('#app');
+    if (el && el.textContent.indexOf('Nalagam') >= 0) {
+      fatal('Ni povezave', 'Aplikacija se ni mogla povezati z bazo. Preveri internetno povezavo in <button type="button" class="btn small primary" onclick="location.reload()">poskusi znova</button>.');
+    }
+  }, 15000);
   import('./store.js').then(function (m) {
     var st = m.connect(firebaseConfig); S.db = st.db; S.auth = st.auth;
     st.auth.onChange(function (user) {
+      clearTimeout(ura);
       if (user) { if (S.user && S.user.uid === user.uid) return; startSession(user); }
       else showLogin();
     });
   }).catch(function () {
+    clearTimeout(ura);
     fatal('Ni povezave', 'Aplikacije ni bilo mogoče naložiti. Če jo odpiraš prvič, potrebuješ internet.');
   });
 }
