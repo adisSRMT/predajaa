@@ -1230,6 +1230,8 @@ function authMsg(e) {
 var RAZ_M = lsGet('razpored-mesec') || '';
 (function () { var d = new Date(); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(RAZ_M)) RAZ_M = d.getFullYear() + '-' + pad2(d.getMonth() + 1); })();
 var CEL = null;
+/* Pare ekip za ročno označevanje nočne izmene: NRV1 <-> NRV1 (nočna). */
+var NOCNA_PAR = { NRV1: 'NRV1N', NRV1N: 'NRV1' };
 var RAZPODATKI = [], RAZNALAGA = false, RAZNAPAKA = '';
 function razLetoMesec() { return { leto: Number(RAZ_M.slice(0, 4)), mesec: Number(RAZ_M.slice(5, 7)) }; }
 function razDnevi() {
@@ -1333,7 +1335,9 @@ function razporedHTML() {
       osebeSeznam().map(function (n) {
         var on = CEL.izbrani.some(function (x) { return istiIme(x, n); });
         return '<button type="button" class="ime' + (on ? ' on' : '') + '" data-act="cel-ime" data-n="' + esc(n) + '" aria-pressed="' + on + '"><span>' + esc(n) + '</span><span class="tick" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
-      }).join('') + '</div><div class="rowhead"><button type="button" class="btn primary small" data-act="cel-ok">Shrani</button><button type="button" class="btn secondary small" data-act="cel-oprosceno">Oproščeno</button><button type="button" class="btn secondary small" data-act="cel-izbrisi">Počisti</button><button type="button" class="btn secondary small" data-act="cel-ne">Prekliči</button></div></section>';
+      }).join('') + '</div><div class="rowhead"><button type="button" class="btn primary small" data-act="cel-ok">Shrani</button>' +
+        (NOCNA_PAR[e2.id] ? '<button type="button" class="btn secondary small" data-act="cel-premakni">' + (e2.id === 'NRV1N' ? '→ Dnevna' : '→ Nočna') + '</button>' : '') +
+        '<button type="button" class="btn secondary small" data-act="cel-oprosceno">Oproščeno</button><button type="button" class="btn secondary small" data-act="cel-izbrisi">Počisti</button><button type="button" class="btn secondary small" data-act="cel-ne">Prekliči</button></div></section>';
   } else {
     h += '<p class="hint">Tapni celico in izberi osebi. Prazna celica pomeni, da ekipa ta dan ne dela. Nočna izmena 19–7 pripada datumu začetka.</p>';
   }
@@ -1484,6 +1488,22 @@ A.addEventListener('click', function (e) {
       if (!t || !(t.osebe || []).length) { shraniTermin(d, eid, vzorec.slice(), null); n++; }
     });
     toast(n ? 'Mesec zapolnjen za ' + imeEkipe(eid) + ' (' + n + ' dni).' : 'Vsi dnevi so že izpolnjeni.');
+  }
+  else if (a === 'cel-premakni' && CEL) {
+    var par = NOCNA_PAR[CEL.ekipa];
+    if (!par) return;
+    if (!CEL.izbrani.length) { toast('Najprej izberi imena.'); return; }
+    var imena = CEL.izbrani.slice();
+    var cilj = terminZa(CEL.datum, par) || {};
+    var ostane = ((terminZa(CEL.datum, CEL.ekipa) || {}).osebe || []).filter(function (x) {
+      return !imena.some(function (n) { return istiIme(n, x); });
+    });
+    var novi = (cilj.osebe || []).slice();
+    imena.forEach(function (n) { if (!novi.some(function (x) { return istiIme(n, x); })) novi.push(n); });
+    shraniTermin(CEL.datum, par, novi, null);
+    shraniTermin(CEL.datum, CEL.ekipa, ostane, null);
+    CEL = null; views.razpored.update();
+    toast('Imena so premaknjena v ' + imeEkipe(par) + '.');
   }
   else if (a === 'cel-ne') { CEL = null; views.razpored.update(); }
   else if (a === 'cel-oprosceno' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, (terminZa(CEL.datum, CEL.ekipa) || {}).osebe || [], 'oproščeno'); CEL = null; }
