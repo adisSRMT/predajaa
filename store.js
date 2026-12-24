@@ -2,7 +2,7 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore,
-  collection, doc, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc, getDoc, writeBatch, deleteField, getDocsFromServer
+  collection, doc, query, where, orderBy, limit, onSnapshot, setDoc, updateDoc, getDoc, writeBatch, deleteField, getDocsFromServer, deleteDoc
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
@@ -33,6 +33,7 @@ export function connect(config) {
       return {
         set: function (d) { return setDoc(doc(fs, path), d); },
         update: function (d) { return updateDoc(doc(fs, path), d); },
+        delete: function () { return deleteDoc(doc(fs, path)); },
         get: function () { return getDoc(doc(fs, path)).then(wrapDoc); },
         onSnapshot: function (next, err) { return onSnapshot(doc(fs, path), function (s) { next(wrapDoc(s)); }, err); }
       };
