@@ -161,7 +161,7 @@ textarea{min-height:96px;resize:vertical}
 .scan-x{position:relative}
 .choice{display:flex;flex-direction:column;gap:12px}
 .btn.big{min-height:64px;font-size:19px}
-.btn.big svg{width:26px;height:26px;flex:none}
+.btn svg{width:26px;height:26px;flex:none}
 .vlistbtn{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);text-decoration:none}
 .vlistbtn b{font:700 22px/1 var(--font-head);letter-spacing:.02em}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px}
