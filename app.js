@@ -1,6 +1,7 @@
 // Predaja vozil – aplikacija. Podatki: Firebase (Firestore + prijava). Seznam opreme in zdravil: oprema.js.
 import { firebaseConfig } from './config.js';
 import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, MED_OPIS, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo, razlikaZa, jeklenkeZa, NAZIVI_SKUPIN } from './oprema.js';
+import { OSEBNI, IZMENE_EKIP, ekipeVidne, ekipaById, imeEkipe, istiIme, normIme, terminiOb, datumISO, dodajDni, teden, danTeden, terminId, mesecIme, porociloMesec, csvPorocilo } from './razpored.js';
 
 /* ---------- Podatki o obrazcu ---------- */
 var SKUPINE, ITEMS, TOTAL, ZDR, MEDS, MED_TOTAL, profKey = null;
@@ -124,7 +125,7 @@ function medAlertsHTML(v) {
 }
 
 /* ---------- Stanje ---------- */
-var S = { db: null, auth: null, user: null, admin: false, roleReady: false, last: null, online: navigator.onLine !== false, pending: 0, vozila: [], odprte: [], zaprte: [], predaje: [], ready: {}, detail: {}, detailSig: {}, detailFoto: {}, loading: {}, closing: null, closingText: '', filterV: '', err: '', subs: [], subKeys: {} };
+var S = { db: null, auth: null, user: null, admin: false, vodja: false, roleReady: false, last: null, online: navigator.onLine !== false, pending: 0, vozila: [], odprte: [], zaprte: [], predaje: [], razpored: [], ready: {}, detail: {}, detailSig: {}, detailFoto: {}, loading: {}, closing: null, closingText: '', filterV: '', err: '', subs: [], subKeys: {} };
 var A = $('#app'), route = null, draft = null, formBuilt = false, touched = false, formSig = '';
 var views = {};
 /* Izbira vrste predaje (vozilo / ambulanta): prijavna stran in domov. Zapomni si jo telefon. */
@@ -191,14 +192,17 @@ function parseRoute() {
   var h = ''; try { h = decodeURIComponent((location.hash || '').slice(1)); } catch (e) { h = ''; }
   var r;
   if (!h || h === 'vozila') r = { name: 'vozila' };
-  else if (h === 'napake' || h === 'zgodovina' || h === 'qr' || h === 'hvala') r = { name: h };
-  else { var m = h.match(/^(v|n|p|z)-(.+)$/); r = m ? { name: m[1], id: m[2] } : { name: 'vozila' }; }
-  if (S.admin) { if (r.name === 'hvala') r = { name: 'vozila' }; }
-  else if (r.name === 'hvala') { if (!S.last) r = { name: 'dom' }; }
-  else if (r.name !== 'n') r = { name: 'dom' };
+  else if (/^(napake|zgodovina|qr|hvala|razpored|porocilo)$/.test(h)) r = { name: h };
+  else { var m = h.match(/^(v|n|p|z|u)-(.+)$/); r = m ? { name: m[1], id: m[2] } : { name: 'vozila' }; }
+  if (S.vodja && !S.admin && (!h || h === 'vozila')) r = { name: 'porocilo' };
+  if (r.name === 'hvala') r = (S.admin || S.vodja) ? { name: 'vozila' } : (S.last ? r : { name: 'dom' });
+  else if (S.admin) { /* skrbnik vidi vse */ }
+  else if (r.name === 'n') { /* predaja vozila: vsi */ }
+  else if (r.name === 'razpored' || r.name === 'porocilo' || r.name === 'zgodovina') { if (!S.vodja) r = { name: 'dom' }; }
+  else r = { name: 'dom' };
   return r;
 }
-function tabOf(n) { return n === 'v' || n === 'n' ? 'vozila' : n === 'p' ? 'zgodovina' : n; }
+function tabOf(n) { return n === 'v' || n === 'n' || n === 'u' ? 'vozila' : n === 'p' ? 'zgodovina' : n; }
 function updateNav() {
   var tab = route ? tabOf(route.name) : '';
   $$('#nav a').forEach(function (a) { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -218,9 +222,10 @@ function updateNotice() {
   if (h !== lastNotice) { lastNotice = h; $('#notice').innerHTML = h; }
 }
 function setChrome(loggedIn) {
-  $('#nav').hidden = !(loggedIn && S.admin); $('#logout').hidden = !loggedIn;
+  $('#nav').hidden = !(loggedIn && (S.admin || S.vodja)); $('#logout').hidden = !loggedIn;
+  $$('#nav a').forEach(function (a) { var t = a.dataset.tab; if (t === 'napake' || t === 'qr' || t === 'vozila') a.hidden = !S.admin; });
   var hn = $('#hdr-nmp'); if (hn) hn.hidden = !loggedIn;
-  $('#who').textContent = loggedIn && S.user ? (S.user.email || '') + (S.admin ? ' · skrbnik' : '') : '';
+  $('#who').textContent = loggedIn && S.user ? (S.user.email || '') + (S.admin ? ' · skrbnik' : S.vodja ? ' · vodja' : '') : '';
 }
 function onRoute() {
   if (!S.user || !S.roleReady) return;
@@ -261,7 +266,12 @@ function subVozilo(id) {
 }
 function subPredaje() { sub('predaje', S.db.collection('predaje').orderBy('cas', 'desc').limit(40), function (s) { S.predaje = docs(s); }); }
 function subZaprte() { sub('zaprte', S.db.collection('napake').orderBy('zaprto', 'desc').limit(15), function (s) { S.zaprte = docs(s); }); }
-function stopSubs() { S.subs.forEach(function (u) { try { u(); } catch (e) { } }); S.subs = []; S.subKeys = {}; S.ready = {}; S.vozila = []; S.odprte = []; S.zaprte = []; S.predaje = []; S.detail = {}; S.detailSig = {}; S.detailFoto = {}; S.loading = {}; S.err = ''; S.admin = false; S.roleReady = false; S.last = null; }
+/* Razpored: mesec nazaj do mesec naprej. Berejo ga vsi prijavljeni (za izbiro imena v obrazcu). */
+function subRazpored() {
+  var d = new Date(), a = datumISO(new Date(d.getFullYear(), d.getMonth() - 1, 1)), b = datumISO(new Date(d.getFullYear(), d.getMonth() + 2, 0));
+  sub('razpored', S.db.collection('razpored').where('datum', '>=', a).where('datum', '<=', b), function (s) { S.razpored = docs(s); });
+}
+function stopSubs() { S.subs.forEach(function (u) { try { u(); } catch (e) { } }); S.subs = []; S.subKeys = {}; S.ready = {}; S.vozila = []; S.odprte = []; S.zaprte = []; S.predaje = []; S.detail = {}; S.detailSig = {}; S.detailFoto = {}; S.loading = {}; S.err = ''; S.admin = false; S.vodja = false; S.roleReady = false; S.last = null; S.razpored = []; }
 
 /* ---------- Vozila (skrbnik) ---------- */
 function vehCard(v) {
@@ -426,8 +436,44 @@ views.v = {
     if (recent.length) {
       h += '<section class="card"><h2 style="margin-bottom:6px">Zadnje predaje</h2>' + recent.map(function (p) { return '<a class="row link" href="#p-' + esc(p.id) + '"><span>' + esc(fmtDT(p.cas)) + '</span><span class="hint">' + esc(p.oddajnik) + ' → ' + esc(p.prevzemnik) + '</span>' + (p.stNapak ? '<span class="chip bad">Težave: ' + p.stNapak + '</span>' : '<span class="chip ok">V redu</span>') + '</a>'; }).join('') + '</section>';
     }
-    h += '<div class="actions"><a class="btn secondary small" href="#z-' + esc(v.id) + '">Zaloga za tisk</a><a class="btn secondary small" href="#qr">QR koda vozila</a><button type="button" class="btn secondary small" data-act="hide" data-id="' + esc(v.id) + '">Skrij vozilo</button></div>';
+    h += '<div class="actions"><a class="btn secondary small" href="#u-' + esc(v.id) + '">Uredi vozilo</a><a class="btn secondary small" href="#z-' + esc(v.id) + '">Zaloga za tisk</a><a class="btn secondary small" href="#qr">QR koda vozila</a><button type="button" class="btn secondary small" data-act="hide" data-id="' + esc(v.id) + '">Skrij vozilo</button></div>';
     el.innerHTML = h;
+  }
+};
+
+/* ---------- Urejanje in brisanje vozila (skrbnik) ---------- */
+var urejanje = false;
+function obrazecUrejanja(v) {
+  return '<a class="back" href="#v-' + esc(v.id) + '">← ' + esc(v.oznaka) + '</a>' +
+    '<div><h1>Uredi vozilo</h1><p class="hint">Vrsta: ' + (v.tip === 'ambulanta' ? 'ambulanta' : 'vozilo') + '. Vrste ni mogoče spremeniti; za drugo vrsto dodaj novo vozilo.</p></div>' +
+    '<form id="editform" class="card stack" novalidate autocomplete="off">' +
+    '<div class="field" data-field="oznaka"><label for="e-oz">Oznaka vozila</label><input id="e-oz" type="text" maxlength="24" value="' + esc(v.oznaka) + '"><span class="hint">To je napis na nalepki in v seznamu. QR koda ostane veljavna. Če spremeniš oznako, natisni novo nalepko.</span></div>' +
+    '<div class="field" data-field="registrska"><label for="e-reg">Registrska številka</label><input id="e-reg" type="text" maxlength="16" value="' + esc(v.registrska || '') + '"></div>' +
+    '<div class="field" data-field="enota"><label for="e-en">Enota ali postaja</label><input id="e-en" type="text" maxlength="40" value="' + esc(v.enota || '') + '"></div>' +
+    '<p class="err" id="e-err" role="alert"></p><button class="btn primary" type="submit">Shrani spremembe</button></form>' +
+    '<section class="card stack"><h2>Izbriši vozilo</h2><p class="hint">Zgodovina predaj ostane v arhivu. Odprte napake in opozorila tega vozila se izgubijo. Tega ni mogoče razveljaviti.</p>' +
+    '<button type="button" class="btn secondary" data-act="del-veh" data-id="' + esc(v.id) + '" style="align-self:flex-start;border-color:#c62828;color:#c62828">Izbriši vozilo</button></section>';
+}
+function saveVehicle() {
+  var v = voziloById(route.id); if (!v) return;
+  var oz = $('#e-oz').value.trim(), err = $('#e-err'); if (!err) return;
+  err.textContent = '';
+  if (!oz) { err.textContent = 'Vpiši oznako vozila.'; return; }
+  var drug = S.vozila.filter(function (x) { return x.id !== v.id && String(x.oznaka).toLowerCase() === oz.toLowerCase(); })[0];
+  if (drug) { err.textContent = 'Drugo vozilo že ima to oznako.'; return; }
+  S.db.doc('vozila/' + v.id).update({ oznaka: oz, registrska: $('#e-reg').value.trim(), enota: $('#e-en').value.trim(), urejeno: new Date().toISOString() })
+    .then(function () { toast('Shranjeno.'); location.hash = '#v-' + v.id; })
+    .catch(function (x) { handleWriteError(x, true); });
+}
+views.u = {
+  mount: function () { urejanje = false; A.innerHTML = '<div id="uv" class="stack"></div>'; },
+  update: function () {
+    if (urejanje) return;
+    var el = $('#uv'); if (!el) return;
+    if (!S.ready.vozila) { el.innerHTML = '<p class="hint">Nalagam …</p>'; return; }
+    var v = voziloById(route.id);
+    if (!v) { el.innerHTML = '<a class="back" href="#vozila">← Vozila</a><div class="card"><h2>Vozilo ni najdeno</h2></div>'; return; }
+    urejanje = true; el.innerHTML = obrazecUrejanja(v);
   }
 };
 
@@ -437,7 +483,7 @@ function newDraft(v) {
   var z = v.zadnja || {};
   var d = {
     hid: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-    oddajnik: z.prevzemnik || '', prevzemnik: lsGet('predaja-ime') || '', izmena: '', cas: toLocalInput(new Date()), km: '', gorivo: '',
+    oddajnik: z.prevzemnik || '', prevzemnik: lsGet('predaja-ime') || '', izmena: '', ekipa: '', osebe: [], cas: toLocalInput(new Date()), km: '', gorivo: '',
     kisik: kisikInit(v), defi: '', stanja: {}, komentarji: {}, zd: {}, foto: [], poskodbe: '', opombe: '', podpis1: '', podpis2: ''
   };
   Object.keys(MEDS).forEach(function (k) { d.zd[k] = { st: '', nov: false, rok: '', kol: MEDS[k].kol && MEDS[k].p.najmanj ? String(MEDS[k].p.najmanj) : '', serija: '', razlog: '' }; });
@@ -630,6 +676,26 @@ function numField(key, label, unit, extra) {
   var v = getPath(draft, key);
   return '<div class="field" data-field="' + key + '"><label for="f-' + key + '">' + label + '</label><div class="unit"><input id="f-' + key + '" type="number" inputmode="numeric" min="0" step="1" data-f="' + key + '" value="' + esc(v) + '"><span>' + unit + '</span></div>' + (extra || '') + '</div>';
 }
+/* Ekipa v obrazcu: ime s seznama iz razporeda. Ena predaja velja za celo ekipo. */
+function izmenaSeg(izmena) {
+  var want = izmena === 'nocna' ? /^n/ : /^d/;
+  return (IZMENE || []).filter(function (x) { return want.test(normIme(x)); })[0] || '';
+}
+function ekipaBoxHTML() {
+  var d = draft, lista = terminiOb(d.cas, S.razpored);
+  if (!lista.length) return '<h2>Ekipa</h2><p class="hint">Za to uro ni razporeda. Vpiši imeni ročno.</p>';
+  var h = '<h2>Ekipa</h2><p class="hint">Tapni svoje ime. Ena predaja velja za celo ekipo.</p>';
+  lista.forEach(function (t) {
+    h += '<div class="ekipa-lin"><div><b>' + esc(imeEkipe(t.ekipa)) + '</b> <span class="hint">' + esc((IZMENE_EKIP[t.izmena] || {}).naziv || t.izmena) + '</span></div><div class="seg segwrap">';
+    (t.osebe || []).forEach(function (n) {
+      var on = d.ekipa === t.ekipa && istiIme(d.prevzemnik, n);
+      h += '<button type="button" class="seg-b' + (on ? ' on' : '') + '" data-act="ekipa-ime" data-e="' + esc(t.ekipa) + '" data-n="' + esc(n) + '" aria-pressed="' + on + '">' + esc(n) + '</button>';
+    });
+    h += '</div></div>';
+  });
+  return h;
+}
+function updEkipa() { var b = $('#ekipa-box'); if (b) b.innerHTML = ekipaBoxHTML(); }
 function buildForm(v) {
   setProfile(v);
   var z = v.zadnja || {}, zk = z.kisik || {}, amb = v.tip === 'ambulanta';
@@ -649,6 +715,7 @@ function buildForm(v) {
     '<div class="field" data-field="prevzemnik"><label for="f-prevzemnik">Prevzem (kdo prevzema)</label><input id="f-prevzemnik" type="text" list="ljudje" maxlength="60" data-f="prevzemnik" value="' + esc(draft.prevzemnik) + '"></div>' +
     '<div class="field" data-field="izmena"><span class="lbl">Izmena</span>' + segHTML('izmena', IZMENE.map(function (x) { return { v: x, l: x }; }), draft.izmena) + '</div>' +
     '<div class="field" data-field="cas"><label for="f-cas">Datum in ura predaje</label><input id="f-cas" type="datetime-local" data-f="cas" value="' + esc(draft.cas) + '"></div></section>';
+  h += '<section class="card stack" id="ekipa-box">' + ekipaBoxHTML() + '</section>';
   if (!amb) h += '<section class="card stack"><h2>Kilometrina in gorivo</h2>' +
     numField('km', 'Kilometrina', 'km', z.km != null ? '<span class="hint" id="kmhint">Ob zadnji predaji: ' + nf(z.km) + ' km</span>' : '') +
     '<div class="field" data-field="gorivo"><span class="lbl">Gorivo</span>' + segHTML('gorivo', GORIVO, draft.gorivo) + (z.gorivo ? '<span class="hint">Ob zadnji predaji: ' + esc(gorivoL(z.gorivo)) + '</span>' : '') + '</div></section>';
@@ -821,7 +888,7 @@ function submitForm() {
     if (rec.st === 'manjka') medMiss.push(k);
   });
   var doc = {
-    vozilo: v.id, voziloOznaka: v.oznaka, oddajnik: d.oddajnik.trim(), prevzemnik: d.prevzemnik.trim(), izmena: d.izmena, cas: casIso,
+    vozilo: v.id, voziloOznaka: v.oznaka, oddajnik: d.oddajnik.trim(), prevzemnik: d.prevzemnik.trim(), izmena: d.izmena, ekipa: d.ekipa || '', osebe: d.osebe || [], cas: casIso,
     km: Number(String(d.km).replace(',', '.')), gorivo: d.gorivo, kisik: kisik, defi: Number(String(d.defi).replace(',', '.')),
     stanja: d.stanja, komentarji: d.komentarji, imena: imena, zdravila: zdOut, opozorila: opoz, stOpozoril: opoz.length, poskodbe: d.poskodbe.trim(), opombe: d.opombe.trim(),
     stNapak: problems.length + medMiss.length, stFoto: d.foto.length, ustvarjeno: nowIso
@@ -1144,6 +1211,7 @@ A.addEventListener('input', function (e) {
 A.addEventListener('change', function (e) {
   var t = e.target;
   if (t.id === 'fv') { S.filterV = t.value; views.zgodovina.update(); }
+  else if (t.id === 'f-cas') { updEkipa(); }
   else if (t.id === 'foto-in' && draft) { var fs = Array.prototype.slice.call(t.files || []); t.value = ''; if (fs.length) { touched = true; addPhotos(fs); } }
   else if (t.dataset && t.dataset.zd && draft && t.dataset.zd.split('|')[1] === 'rok') {
     var k = t.dataset.zd.split('|')[0]; draft.zd[k].rok = t.value; refreshMed(k);
@@ -1157,11 +1225,131 @@ function authMsg(e) {
   if (/user-disabled/.test(c)) return 'Ta račun je onemogočen. Obrni se na skrbnika.';
   return 'Prijava ni uspela' + (c ? ' (' + c + ')' : '') + '.';
 }
+/* ---------- Razpored (vodja in skrbnik) ---------- */
+var TEDEN = lsGet('razpored-teden') || datumISO(new Date());
+var CEL = null;
+var porociloM = (function () {
+  var d = new Date(), l = { leto: d.getFullYear(), mesec: d.getMonth() + 1, podatki: null, napaka: '', nalagam: false };
+  l.mesec--; if (l.mesec < 1) { l.mesec = 12; l.leto--; }
+  return l;
+})();
+
+function osebeSeznam() {
+  var set = {};
+  OSEBNI.forEach(function (n) { set[n] = 1; });
+  S.razpored.forEach(function (t) { (t.osebe || []).forEach(function (n) { if (n) set[n] = 1; }); });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'sl'); });
+}
+function terminZa(datum, ekipa) {
+  return S.razpored.filter(function (t) { return t.datum === datum && t.ekipa === ekipa; })[0] || null;
+}
+function shraniTermin(datum, ekipa, osebe, stanje) {
+  var e = ekipaById(ekipa) || {}, st = terminZa(datum, ekipa) || {};
+  S.db.doc('razpored/' + terminId(datum, ekipa)).set({
+    datum: datum, ekipa: ekipa, izmena: e.izmena || 'dnevna', osebe: osebe || [],
+    vozilo: st.vozilo || e.vozilo || '', stanje: stanje != null ? stanje : (st.stanje || ''),
+    vir: 'rocno', uredil: S.user ? (S.user.email || '') : '', spremenjeno: new Date().toISOString()
+  }).catch(function (x) { handleWriteError(x, true); });
+}
+views.razpored = {
+  mount: function () { A.innerHTML = '<div id="rz" class="stack"></div>'; },
+  update: function () { var el = $('#rz'); if (el) el.innerHTML = razporedHTML(); }
+};
+function razporedHTML() {
+  var dnevi = teden(TEDEN), h = '';
+  h += '<div class="rowhead"><h1>Razpored</h1><span class="hint">' + esc(dnevi[0]) + ' – ' + esc(dnevi[6]) + '</span></div>';
+  h += '<div class="seg noprint"><button type="button" class="seg-b" data-act="teden-p" aria-label="Prejšnji teden">‹</button><button type="button" class="seg-b" data-act="teden-d">Ta teden</button><button type="button" class="seg-b" data-act="teden-n" aria-label="Naslednji teden">›</button></div>';
+  h += '<div style="overflow-x:auto"><table class="razp"><thead><tr><th>Ekipa</th>' + dnevi.map(function (d) {
+    return '<th>' + esc(danTeden(d)) + '<br>' + esc(d.slice(8) + '.' + d.slice(5, 7)) + '</th>';
+  }).join('') + '</tr></thead><tbody>';
+  ekipeVidne().forEach(function (e) {
+    h += '<tr><th>' + esc(e.naziv) + '<span class="hint">' + esc((IZMENE_EKIP[e.izmena] || {}).naziv || '') + '</span></th>';
+    dnevi.forEach(function (d) {
+      var t = terminZa(d, e.id), izb = (t && t.osebe) || [];
+      h += '<td><button type="button" class="cel' + (izb.length ? ' poln' : '') + (t && t.stanje === 'oproščeno' ? ' opr' : '') + '" data-act="cel" data-d="' + esc(d) + '" data-e="' + esc(e.id) + '">' +
+        (izb.length ? izb.map(function (n) { var a = String(n).split(' '); return esc(a.length > 1 ? a[0] + ' ' + a[1].charAt(0) + '.' : n); }).join('<br>') : '+') + '</button></td>';
+    });
+    h += '</tr>';
+  });
+  h += '</tbody></table></div>';
+  if (CEL) {
+    var e2 = ekipaById(CEL.ekipa) || {}, max = e2.oseb || 2;
+    h += '<section class="card stack"><h2>' + esc(e2.naziv || CEL.ekipa) + ' · ' + esc(CEL.datum) + '</h2><p class="hint">Izberi ' + (max === 1 ? 'eno osebo' : 'do ' + max + ' osebi') + '.</p><div class="seg segwrap">' +
+      osebeSeznam().map(function (n) {
+        var on = CEL.izbrani.some(function (x) { return istiIme(x, n); });
+        return '<button type="button" class="seg-b' + (on ? ' on' : '') + '" data-act="cel-ime" data-n="' + esc(n) + '" aria-pressed="' + on + '">' + esc(n) + '</button>';
+      }).join('') + '</div><div class="rowhead"><button type="button" class="btn primary small" data-act="cel-ok">Shrani</button><button type="button" class="btn secondary small" data-act="cel-oprosceno">Oproščeno</button><button type="button" class="btn secondary small" data-act="cel-izbrisi">Počisti</button><button type="button" class="btn secondary small" data-act="cel-ne">Prekliči</button></div></section>';
+  } else {
+    h += '<p class="hint">Tapni celico in izberi osebi. Prazna celica pomeni, da ekipa ta dan ne dela. Nočna izmena 19–7 pripada datumu začetka.</p>';
+  }
+  return h;
+}
+
+/* ---------- Mesečno poročilo (vodja in skrbnik) ---------- */
+function dneviVMesecu(l, m) { return new Date(l, m, 0).getDate(); }
+function porociloNalozi() {
+  var l = porociloM;
+  var a = datumISO(new Date(l.leto, l.mesec - 1, 1)), b = datumISO(new Date(l.leto, l.mesec, 1)), b2 = dodajDni(b, 1);
+  l.nalagam = true; l.napaka = '';
+  if (views.porocilo && views.porocilo.update) views.porocilo.update();
+  Promise.all([
+    S.db.collection('razpored').where('datum', '>=', a).where('datum', '<', b).getServer(),
+    S.db.collection('predaje').where('cas', '>=', a).where('cas', '<', b2).getServer()
+  ]).then(function (r) {
+    l.podatki = porociloMesec({ leto: l.leto, mesec: l.mesec, razpored: docs(r[0]), predaje: docs(r[1]), now: new Date() });
+    l.nalagam = false; views.porocilo.update();
+  }).catch(function (e) {
+    l.nalagam = false;
+    l.napaka = (e && e.code) === 'permission-denied' ? 'Baza ne dovoli branja. Objavi pravila baze in preveri vlogo »vodja« (BERI-ME.md, korak 4).' : 'Ni povezave s strežnikom. Poskusi znova.';
+    views.porocilo.update();
+  });
+}
+views.porocilo = {
+  mount: function () { A.innerHTML = '<div id="po" class="stack"></div>'; porociloNalozi(); },
+  update: function () { var el = $('#po'); if (el) el.innerHTML = porociloHTML(); }
+};
+function porociloHTML() {
+  var l = porociloM;
+  var h = '<div class="rowhead"><h1>Poročilo</h1><span class="hint">' + esc(mesecIme(l.mesec)) + ' ' + l.leto + '</span></div>';
+  h += '<div class="seg noprint"><button type="button" class="seg-b" data-act="por-p" aria-label="Prejšnji mesec">‹</button><button type="button" class="seg-b" data-act="por-n" aria-label="Naslednji mesec">›</button><button type="button" class="seg-b" data-act="por-csv">CSV</button><button type="button" class="seg-b" data-act="por-print">Natisni / PDF</button></div>';
+  if (l.nalagam) return h + '<p class="hint">Nalagam …</p>';
+  if (l.napaka) return h + '<div class="notice warn">' + esc(l.napaka) + '</div>';
+  if (!l.podatki) return h;
+  var p = l.podatki, sk = p.skupaj, dni = dneviVMesecu(p.leto, p.mesec);
+  h += '<p class="hint">' + esc(p.naziv) + ' · terminov ' + sk.termini + ' · opravljeno ' + sk.opravljeno + ' · ni opravljeno ' + sk.ni +
+    (sk.vTeku ? ' · v teku ' + sk.vTeku : '') + (sk.oprosceno ? ' · oproščeno ' + sk.oprosceno : '') + '.</p>';
+  if (!p.vrstice.length) return h + '<div class="card"><h2>Ni razporeda</h2><p class="hint">Za ta mesec ni vnosa v razporedu.</p></div>';
+  h += '<section class="card stack"><h2>Ekipe</h2><table class="razp"><thead><tr><th>Ekipa</th><th>Termini</th><th>Opravljeno</th><th>Ni</th><th>%</th></tr></thead><tbody>' +
+    p.ekipe.map(function (e) { return '<tr><th>' + esc(e.naziv) + '</th><td>' + e.termini + '</td><td>' + e.opravljeno + '</td><td>' + e.ni + '</td><td>' + e.odstotek + ' %</td></tr>'; }).join('') + '</tbody></table></section>';
+  h += '<section class="card stack"><h2>Zaposleni</h2><p class="hint">Ena predaja velja za celo ekipo. Odstotek šteje le zaključene termine.</p><table class="razp"><thead><tr><th>Zaposleni</th><th>Termini</th><th>Opravljeno</th><th>%</th><th>Manjka</th></tr></thead><tbody>' +
+    p.osebe.map(function (o) { return '<tr><th>' + esc(o.ime) + '</th><td>' + o.termini + '</td><td>' + o.opravljeno + '</td><td>' + o.odstotek + ' %</td><td>' + esc(o.manjka.join(' ')) + '</td></tr>'; }).join('') + '</tbody></table></section>';
+  h += '<section class="card stack"><h2>Mreža po dnevih</h2><p class="hint">Zelena = opravljeno, rdeča = ni opravljeno, siva = oproščeno.</p><div style="overflow-x:auto"><table class="razp"><thead><tr><th>Zaposleni</th>' +
+    Array.from({ length: dni }, function (_, i) { return '<th>' + (i + 1) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    p.osebe.map(function (o) {
+      var cel = {};
+      p.vrstice.forEach(function (v) {
+        if (v.osebe.indexOf(o.ime) < 0) return;
+        var d = Number(v.datum.slice(8));
+        if (cel[d] !== 'opravljeno') cel[d] = v.stanje;
+      });
+      return '<tr><th>' + esc(o.ime) + '</th>' + Array.from({ length: dni }, function (_, i) {
+        var s = cel[i + 1];
+        return '<td class="pm ' + (s === 'opravljeno' ? 'ok' : s === 'ni opravljeno' ? 'bad' : s === 'oproščeno' ? 'neu' : s === 'v teku' ? 'vt' : 'ni') + '">' + (s ? '•' : '') + '</td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div></section>';
+  if (p.manjka.length) {
+    h += '<section class="card stack"><h2>Manjkajoči termini (' + p.manjka.length + ')</h2><table class="razp"><thead><tr><th>Datum</th><th>Ekipa</th><th>Izmena</th><th>Osebe</th><th>Vozilo</th></tr></thead><tbody>' +
+      p.manjka.map(function (v) { return '<tr><th>' + esc(v.datum) + '</th><td>' + esc(v.naziv) + '</td><td>' + esc(v.izmena) + '</td><td>' + esc(v.osebe.join(', ')) + '</td><td>' + esc(v.vozilo) + '</td></tr>'; }).join('') + '</tbody></table></section>';
+  }
+  return h;
+}
+
 A.addEventListener('submit', function (e) {
   e.preventDefault();
   var id = e.target.id;
   if (id === 'hf') submitForm();
   else if (id === 'addform') addVehicle();
+  else if (id === 'editform') saveVehicle();
   else if (id === 'loginform') {
     var err = $('#l-err'), btn = $('#l-btn'); err.textContent = '';
     var em = $('#l-email').value.trim(), pw = $('#l-pass').value;
@@ -1200,12 +1388,45 @@ A.addEventListener('click', function (e) {
   else if (a === 'hide' || a === 'unhide') {
     S.db.doc('vozila/' + id).update({ aktivno: a === 'unhide' }).catch(function (x) { handleWriteError(x, true); });
     if (a === 'hide') { location.hash = '#vozila'; toast('Vozilo je skrito.'); }
+  } else if (a === 'del-veh') {
+    var vv = voziloById(id); if (!vv) return;
+    if (!window.confirm('Izbriši vozilo »' + vv.oznaka + '«? Zgodovina predaj ostane. Odprte napake tega vozila se izgubijo. Tega ni mogoče razveljaviti.')) return;
+    S.db.doc('vozila/' + id).delete().then(function () {
+      S.vozila = S.vozila.filter(function (x) { return x.id !== id; });
+      location.hash = '#vozila'; toast('Vozilo je izbrisano.');
+    }).catch(function (x) { handleWriteError(x, true); });
   } else if (a === 'zapri') { S.closing = id; S.closingText = ''; views.napake.update(); var ct = $('#close-text'); if (ct) ct.focus(); }
   else if (a === 'zapri-no') { S.closing = null; views.napake.update(); }
   else if (a === 'zapri-ok') {
     closeDefect(id);
     S.closing = null; S.closingText = ''; toast('Napaka je zaprta.');
-  } else if (a === 'print') { window.print(); }
+  }   else if (a === 'ekipa-ime' && draft) {
+    var tTo = terminiOb(draft.cas, S.razpored).filter(function (x) { return x.ekipa === b.dataset.e; })[0];
+    draft.prevzemnik = b.dataset.n; draft.ekipa = b.dataset.e; draft.osebe = tTo ? (tTo.osebe || []).slice() : [b.dataset.n];
+    if (tTo) { var segI = izmenaSeg(tTo.izmena); if (segI) { draft.izmena = segI; setSeg('izmena', segI); var fi = $('[data-field="izmena"]'); if (fi) fi.classList.remove('invalid'); } }
+    var pi = $('#f-prevzemnik'); if (pi) { pi.value = draft.prevzemnik; var pf = pi.closest('.field'); if (pf) pf.classList.remove('invalid'); }
+    updEkipa(); saveSoon();
+  } else if (a === 'teden-p' || a === 'teden-n' || a === 'teden-d') {
+    TEDEN = a === 'teden-d' ? datumISO(new Date()) : dodajDni(TEDEN, a === 'teden-p' ? -7 : 7);
+    lsSet('razpored-teden', TEDEN); CEL = null; views.razpored.update();
+  } else if (a === 'cel') {
+    var t0 = terminZa(b.dataset.d, b.dataset.e);
+    CEL = { datum: b.dataset.d, ekipa: b.dataset.e, izbrani: (t0 && t0.osebe || []).slice() }; views.razpored.update();
+  } else if (a === 'cel-ime' && CEL) {
+    var nm = b.dataset.n, maxO = (ekipaById(CEL.ekipa) || {}).oseb || 2, ix = CEL.izbrani.map(normIme).indexOf(normIme(nm));
+    if (ix >= 0) CEL.izbrani.splice(ix, 1); else { if (CEL.izbrani.length >= maxO) CEL.izbrani.shift(); CEL.izbrani.push(nm); }
+    views.razpored.update();
+  } else if (a === 'cel-ok' && CEL) { if (!CEL.izbrani.length) toast('Izberi vsaj eno osebo.'); else { shraniTermin(CEL.datum, CEL.ekipa, CEL.izbrani.slice(), null); CEL = null; } }
+  else if (a === 'cel-ne') { CEL = null; views.razpored.update(); }
+  else if (a === 'cel-oprosceno' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, (terminZa(CEL.datum, CEL.ekipa) || {}).osebe || [], 'oproščeno'); CEL = null; }
+  else if (a === 'cel-izbrisi' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, [], null); CEL = null; }
+  else if (a === 'por-p' || a === 'por-n') {
+    var mm = porociloM.mesec + (a === 'por-p' ? -1 : 1), yy = porociloM.leto;
+    if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; }
+    porociloM.leto = yy; porociloM.mesec = mm; porociloM.podatki = null; porociloNalozi();
+  } else if (a === 'por-csv') { if (porociloM.podatki) downloadTxt('porocilo-' + porociloM.leto + '-' + pad2(porociloM.mesec) + '.csv', '\ufeff' + csvPorocilo(porociloM.podatki)); }
+  else if (a === 'por-print') { window.print(); }
+  else if (a === 'print') { window.print(); }
   else if (a === 'stock-txt') { var veh3 = voziloById(id); if (veh3) downloadTxt('zaloga-' + id + '.txt', stockTxt(veh3)); }
   else if (a === 'qr-save') {
     var veh = voziloById(id); if (!veh) return;
@@ -1240,7 +1461,7 @@ $('#logout').addEventListener('click', function () {
 /* ---------- Zagon ---------- */
 var loginShown = false;
 function showLogin(mode, note) {
-  loginShown = true; stopSubs(); S.user = null; S.dostop = 'vse'; route = null; draft = null; formBuilt = false; touched = false; setChrome(false); updateNotice();
+  loginShown = true; stopSubs(); S.user = null; S.dostop = 'vse'; S.vodja = false; route = null; draft = null; formBuilt = false; touched = false; setChrome(false); updateNotice();
   var withCar = /^#n-/.test(location.hash || '');
   var explicit = !!mode;
   if (!mode) mode = withCar ? 'email' : 'choice';
@@ -1271,14 +1492,21 @@ function registerSW() {
    skrbnika ali dokument v zbirki "uporabniki"). Aplikacija to samo preveri pri strežniku. Brez povezave velja
    zadnja znana vloga. Prava zaščita podatkov so pravila baze, ne to preverjanje. */
 function loadRole(user) {
-  var key = 'predaja-vloga-' + user.uid, cached = lsGet(key);
-  if (!S.online) return Promise.resolve(cached === 'admin');
-  var probe = S.db.collection('predaje').limit(1).getServer().then(function () { lsSet(key, 'admin'); return true; }, function (e) {
-    if (e && e.code === 'permission-denied') { lsSet(key, 'user'); return false; }
-    return cached === 'admin';
+  var key = 'predaja-vloga-' + user.uid, cached = lsGet(key) || 'user';
+  if (!S.online) return Promise.resolve(cached);
+  /* Vloga iz zbirke uporabniki ima prednost: 'admin' ali 'vodja'. Brez vloge velja
+     staro pravilo — kdor sme brati predaje, je skrbnik (e-poštni naslov v pravilih). */
+  var poBazi = S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
+    return d.exists ? String((d.data() || {}).vloga || '') : '';
+  }, function () { return ''; });
+  var poPredajah = S.db.collection('predaje').limit(1).getServer().then(function () { return 'admin'; }, function (e) {
+    return (e && e.code === 'permission-denied') ? 'user' : cached;
   });
-  var timeout = new Promise(function (res) { setTimeout(function () { res(cached === 'admin'); }, 8000); });
-  return Promise.race([probe, timeout]);
+  var p = Promise.all([poBazi, poPredajah]).then(function (r) {
+    var v = r[0], poPredajah = r[1], izb = v === 'admin' || v === 'vodja' ? v : (v ? 'user' : poPredajah);
+    lsSet(key, izb); return izb;
+  });
+  return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(cached); }, 8000); })]);
 }
 /* Dostop računa: v Firestore zbirki »uporabniki« (dokument = UID) polje dostop = 'vozilo' ali 'ambulanta'. Brez polja = oboje. */
 function loadDostop(user) {
@@ -1299,9 +1527,11 @@ function startSession(user) {
   loginShown = false; S.user = user; S.admin = false; S.roleReady = false; S.last = null;
   setChrome(true); A.innerHTML = '<p class="hint">Nalagam …</p>';
   Promise.all([loadRole(user), loadDostop(user)]).then(function (r) {
-    var a = r[0]; if (S.user !== user) return;
-    S.dostop = a ? 'vse' : r[1]; S.admin = a; S.roleReady = true; setChrome(true); updateNotice();
-    if (a) subVozila();
+    var vloga = r[0]; if (S.user !== user) return;
+    S.admin = vloga === 'admin'; S.vodja = vloga === 'vodja';
+    S.dostop = S.admin ? 'vse' : r[1]; S.roleReady = true; setChrome(true); updateNotice();
+    if (S.admin) subVozila();
+    subRazpored();
     onRoute();
   });
 }
