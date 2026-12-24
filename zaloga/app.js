@@ -136,7 +136,7 @@ function opozorilaOdpra(tipovi, statusi) {
     .filter(function (o) { return tipovi.indexOf(o.tip) >= 0 && statusi.indexOf(o.status) >= 0; });
 }
 function vrsticeZaNarocilo() {
-  var vsote = vsote(); var out = [];
+  var vs = vsote(); var out = [];
   Object.keys(S.opozorila).forEach(function (id) {
     var o = S.opozorila[id];
     if (o.tip !== 'pod_minimumom' && o.tip !== 'potek_30') return;
@@ -147,7 +147,7 @@ function vrsticeZaNarocilo() {
     var sarza = o.sarza_id ? najdi(S.zaloga, o.sarza_id) : null;
     out.push({
       op: o, lok: l, zdr: z, dob: z.dobavitelj_id ? najdi(S.dobavitelji, z.dobavitelj_id) : null,
-      trenutna: vsote[kljuc(o.lokacija_id, o.zdravilo_id)] || 0, min: n ? Number(n.min_kolicina) || 0 : 0,
+      trenutna: vs[kljuc(o.lokacija_id, o.zdravilo_id)] || 0, min: n ? Number(n.min_kolicina) || 0 : 0,
       predlog: predlogKolicine(o, S.zaloga, S.normativ), sarza: sarza,
       dni: sarza ? dniDoRoka(sarza.rok_uporabe, danesISO()) : null
     });
