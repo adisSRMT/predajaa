@@ -405,7 +405,9 @@ function viewNastavitve() {
 
   h += '<section class="card stack"><h2>Lokacije</h2>' +
     S.lokacije.slice().sort(function (a, b) { return String(a.ime).localeCompare(String(b.ime), 'sl'); }).map(function (l) {
-      return '<div class="row"><span>' + esc(l.ime) + ' <span class="hint">(' + esc(l.sifra) + ', ' + esc(l.tip) + ')</span></span><span class="chip">' + esc(l.sifra) + '</span></div>';
+      return '<div class="row"><span>' + esc(l.ime) + ' <span class="hint">(' + esc(l.sifra) + ', ' + esc(l.tip) + (l.aktivna === false ? ', neaktivna' : '') + ')</span></span><span class="chip">' + esc(l.sifra) + '</span>' +
+        (smeNastavitve() ? ' <button type="button" class="btn small secondary" data-act="preimenuj-lokacijo" data-id="' + esc(l.id) + '">Preimenuj</button>' +
+        ' <button type="button" class="btn small secondary" data-act="' + (l.aktivna === false ? 'aktiviraj-lokacijo' : 'deaktiviraj-lokacijo') + '" data-id="' + esc(l.id) + '">' + (l.aktivna === false ? 'Aktiviraj' : 'Deaktiviraj') + '</button>' : '') + '</div>';
     }).join('') +
     '<div class="grid2"><div class="field"><label for="l-sifra">Šifra</label><input id="l-sifra" type="text" placeholder="npr. V-04" autocomplete="off"></div>' +
     '<div class="field"><label for="l-ime">Ime</label><input id="l-ime" type="text" placeholder="npr. Reševalno vozilo 4" autocomplete="off"></div>' +
@@ -543,18 +545,30 @@ function spremeniNarocilo(id, upd, zapriAliOdpri) {
 function uvozVozil() {
   S.db.collection('vozila').getServer().then(function (snap) {
     var imamo = {}; S.lokacije.forEach(function (l) { imamo[l.sifra] = 1; });
-    var b = S.db.batch(), n = 0, zdaj = new Date().toISOString();
+    var sifre = {};
+    snap.docs.forEach(function (d) { var v = d.data(); var s = String(v.oznaka || '').trim(); if (s) sifre[s] = 1; });
+    var b = S.db.batch(), n = 0, m = 0, zdaj = new Date().toISOString();
     snap.docs.forEach(function (d) {
       var v = d.data(); var sifra = String(v.oznaka || '').trim(); if (!sifra || imamo[sifra]) return;
       var ime = sifra + (v.enota ? ' (' + v.enota + ')' : '');
-      b.set('lokacije/lok_' + slug(sifra), { sifra: sifra, ime: ime, tip: v.tip === 'ambulanta' ? 'ambulanta' : 'vozilo', aktivna: true, created_at: zdaj });
+      b.set('lokacije/lok_' + slug(sifra), { sifra: sifra, ime: ime, tip: v.tip === 'ambulanta' ? 'ambulanta' : 'vozilo', aktivna: true, uvozeno: true, created_at: zdaj });
       imamo[sifra] = 1; n++;
     });
     if (!S.lokacije.some(function (l) { return l.tip === 'zaloga'; })) {
       b.set('lokacije/lok_zaloga', { sifra: 'ZAL', ime: 'Reševalna zaloga', tip: 'zaloga', aktivna: true, created_at: zdaj }); n++;
     }
-    if (!n) { toast('Vse lokacije so že uvožene.'); return; }
-    return b.commit().then(function () { toast('Uvoženih lokacij: ' + n + '.'); render(); }, handleErr);
+    S.lokacije.forEach(function (l) {
+      if (!l.uvozeno) return;
+      if (l.tip !== 'vozilo' && l.tip !== 'ambulanta') return;
+      if (sifre[l.sifra]) return;
+      if (l.aktivna === false) return;
+      b.update('lokacije/' + l.id, { aktivna: false }); m++;
+    });
+    if (!n && !m) { toast('Vse lokacije so že uvožene.'); return; }
+    var msg = '';
+    if (n) msg += 'Uvoženih lokacij: ' + n + '.';
+    if (m) msg += (msg ? ' ' : '') + 'Deaktiviranih: ' + m + '.';
+    return b.commit().then(function () { toast(msg); render(); }, handleErr);
   }).catch(function (e) { handleErr(e, 'vozila'); });
 }
 
@@ -601,6 +615,24 @@ function dodajLokacijo() {
   if (S.lokacije.some(function (l) { return l.sifra === sifra; })) return toast('Lokacija s to šifro že obstaja.');
   S.db.doc('lokacije/lok_' + slug(sifra)).set({ sifra: sifra, ime: ime, tip: tip, aktivna: true, created_at: new Date().toISOString() })
     .then(function () { toast('Lokacija je dodana.'); render(); }, handleErr);
+}
+function deaktivirajLokacijo(id) {
+  if (!smeNastavitve()) return;
+  S.db.doc('lokacije/' + id).update({ aktivna: false }).then(function () { toast('Lokacija je deaktivirana.'); render(); }, handleErr);
+}
+function aktivirajLokacijo(id) {
+  if (!smeNastavitve()) return;
+  S.db.doc('lokacije/' + id).update({ aktivna: true }).then(function () { toast('Lokacija je aktivirana.'); render(); }, handleErr);
+}
+function preimenujLokacijo(id) {
+  if (!smeNastavitve()) return;
+  var l = najdi(S.lokacije, id);
+  if (!l) return;
+  var ime = window.prompt('Novo ime lokacije', l.ime);
+  if (ime === null) return;
+  ime = String(ime).trim();
+  if (!ime) return toast('Ime ne sme biti prazno.');
+  S.db.doc('lokacije/' + id).update({ ime: ime }).then(function () { toast('Ime je spremenjeno.'); render(); }, handleErr);
 }
 function dodajZdravilo() {
   var sifra = $('#z-sifra').value.trim(), ime = $('#z-ime').value.trim();
@@ -669,6 +701,9 @@ document.addEventListener('click', function (e) {
   if (a === 'uvoz-zdravil') { if (smeNastavitve()) uvozZdravil(); return; }
   if (a === 'testni-podatki') { if (smeNastavitve()) testniPodatki(); return; }
   if (a === 'dodaj-lokacijo') { if (smeNastavitve()) dodajLokacijo(); return; }
+  if (a === 'deaktiviraj-lokacijo') { if (smeNastavitve()) deaktivirajLokacijo(id); return; }
+  if (a === 'aktiviraj-lokacijo') { if (smeNastavitve()) aktivirajLokacijo(id); return; }
+  if (a === 'preimenuj-lokacijo') { if (smeNastavitve()) preimenujLokacijo(id); return; }
   if (a === 'dodaj-zdravilo') { if (smeNastavitve()) dodajZdravilo(); return; }
   if (a === 'dodaj-dobavitelja') { if (smeNastavitve()) dodajDobavitelja(); return; }
   if (a === 'shrani-normativ') { if (smeNastavitve()) shraniNormativ(); return; }
