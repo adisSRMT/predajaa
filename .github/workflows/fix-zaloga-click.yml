@@ -1,0 +1,33 @@
+name: Popravi klikabilnost
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  popravi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Popravi app.js
+        run: |
+          python3 - <<'PY'
+          p = 'zaloga/app.js'
+          a = open(p, encoding='utf-8').read()
+          old = "A.addEventListener('click', function (e) {"
+          new = "document.addEventListener('click', function (e) {"
+          assert a.count(old) == 1, 'old'
+          a = a.replace(old, new)
+          open(p, 'w', encoding='utf-8').write(a)
+          print('click fixed')
+          PY
+      - name: Shrani
+        run: |
+          git config user.name "adisSRMT"
+          git config user.email "adissaramati1@gmail.com"
+          git add zaloga/app.js
+          if git diff --cached --quiet; then echo "Brez sprememb"; exit 0; fi
+          git commit -m "Zaloga zdravil: klikabilni zavihki Nabava, Zaloga, Nastavitve"
+          git push
