@@ -161,7 +161,7 @@ textarea{min-height:96px;resize:vertical}
 .scan-x{position:relative}
 .choice{display:flex;flex-direction:column;gap:12px}
 .btn.big{min-height:64px;font-size:19px}
-.btn svg{width:26px;height:26px;flex:none}
+.btn.big svg{width:26px;height:26px;flex:none}
 .vlistbtn{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);text-decoration:none}
 .vlistbtn b{font:700 22px/1 var(--font-head);letter-spacing:.02em}
 .thumbs{display:flex;flex-wrap:wrap;gap:8px}
@@ -171,6 +171,26 @@ textarea{min-height:96px;resize:vertical}
 .gal img{width:100%;height:auto;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;display:block}
 .lightbox{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.9);display:grid;place-items:center;padding:12px;cursor:zoom-out}
 .lightbox img{max-width:100%;max-height:100%;object-fit:contain}
+/* Razpored in porocilo */
+.rowhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.razp{width:100%;border-collapse:collapse;font-size:13px}
+.razp th,.razp td{border:1px solid var(--line);padding:0;text-align:center}
+.razp thead th{padding:4px 2px;font-weight:600;font-size:11px;line-height:1.2}
+.razp tbody th{padding:4px 6px;text-align:left;font-size:12px;font-weight:600;white-space:nowrap}
+.razp tbody th .hint{display:block;font-weight:400;font-size:10px}
+.razp td{padding:3px 4px}
+.razp .cel{width:100%;min-height:44px;padding:2px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:11px;line-height:1.2;cursor:pointer}
+.razp .cel.poln{background:rgba(29,95,191,.12);font-weight:600}
+.razp .cel.opr{background:rgba(128,128,128,.18);font-weight:400;font-style:italic}
+.segwrap{flex-wrap:wrap}
+.ekipa-lin{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px solid var(--line)}
+.ekipa-lin:first-of-type{border-top:0}
+.razp td.pm{width:22px;height:22px;min-width:22px;font-size:11px;line-height:1}
+.razp td.pm.ok{background:#1f8a4c;color:#fff}
+.razp td.pm.bad{background:#c62828;color:#fff}
+.razp td.pm.neu{background:rgba(128,128,128,.35)}
+.razp td.pm.vt{background:rgba(29,95,191,.25)}
+.razp td.pm.ni{background:transparent;color:transparent}
 @media (prefers-reduced-motion: reduce){#toast{transition:none}}
 @media print{
   .top,.noprint,#toast,#notice,.back{display:none!important}
