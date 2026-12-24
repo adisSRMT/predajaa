@@ -2,6 +2,7 @@
 import { firebaseConfig } from './config.js';
 import { SKUPINE as SKUPINE_RAW, ZDRAVILA as ZDRAVILA_RAW, MED_OPIS, IZMENE, RAZLIKE, AMBULANTA, KISIK, KISIK_VOZILA, opozorilo, razlikaZa, jeklenkeZa, NAZIVI_SKUPIN } from './oprema.js';
 import { OSEBNI, IZMENE_EKIP, ekipeVidne, ekipaById, imeEkipe, istiIme, normIme, terminiOb, datumISO, dodajDni, teden, danTeden, terminId, mesecIme, porociloMesec, csvPorocilo } from './razpored.js';
+import { UVOZ } from './razpored-podatki.js';
 
 /* ---------- Podatki o obrazcu ---------- */
 var SKUPINE, ITEMS, TOTAL, ZDR, MEDS, MED_TOTAL, profKey = null;
@@ -1242,12 +1243,23 @@ function razNalozi() {
   RAZNALAGA = true; RAZNAPAKA = '';
   if (views.razpored && views.razpored.update) views.razpored.update();
   S.db.collection('razpored').where('datum', '>=', a).where('datum', '<=', b).getServer().then(function (s) {
-    RAZPODATKI = docs(s); RAZNALAGA = false; views.razpored.update();
+    RAZPODATKI = zdruziUvoz(docs(s)); RAZNALAGA = false; views.razpored.update();
   }).catch(function (e) {
     RAZNALAGA = false;
-    RAZNAPAKA = (e && e.code) === 'permission-denied' ? 'Baza ne dovoli branja razporeda. Objavi pravila baze.' : 'Ni povezave s strežnikom. Poskusi znova.';
+    RAZNAPAKA = (e && e.code) === 'permission-denied' ? 'Razpored iz baze se ne more brati, zato je prikazan uvožen razpored iz Excela. Objavi pravila baze.' : 'Ni povezave s strežnikom. Prikazan je uvožen razpored iz Excela.';
+    RAZPODATKI = zdruziUvoz([]);
     views.razpored.update();
   });
+}
+/* Uvoženi razpored iz Excela (razpored-podatki.js) se prikaže tam, kjer v bazi še ni vnosa. */
+function uvozMesec() { return UVOZ.filter(function (t) { return t.datum.slice(0, 7) === RAZ_M; }); }
+function zdruziUvoz(sez) {
+  var out = sez.slice();
+  uvozMesec().forEach(function (t) {
+    var ima = out.some(function (x) { return x.datum === t.datum && x.ekipa === t.ekipa && (x.osebe || []).length; });
+    if (!ima) out.push({ datum: t.datum, ekipa: t.ekipa, osebe: t.osebe.slice(), izmena: (ekipaById(t.ekipa) || {}).izmena || 'dnevna', vozilo: '', stanje: '', vir: 'excel' });
+  });
+  return out;
 }
 function premakniMesec(n) {
   var l = razLetoMesec(), m = l.mesec + n, y = l.leto;
@@ -1301,7 +1313,7 @@ function razporedHTML() {
   h += '<div class="rowhead"><h1>Razpored</h1><span class="hint">' + esc(mesecIme(l.mesec)) + ' ' + l.leto + '</span></div>';
   h += '<div class="seg noprint"><button type="button" class="seg-b" data-act="raz-p" aria-label="Prejšnji mesec">‹</button><button type="button" class="seg-b" data-act="raz-d">Ta mesec</button><button type="button" class="seg-b" data-act="raz-n" aria-label="Naslednji mesec">›</button></div>';
   if (RAZNALAGA) return h + '<p class="hint">Nalagam …</p>';
-  if (RAZNAPAKA) return h + '<div class="notice warn">' + esc(RAZNAPAKA) + '</div>';
+  if (RAZNAPAKA) h += '<div class="notice warn">' + esc(RAZNAPAKA) + '</div>';
   h += '<div style="overflow-x:auto"><table class="razp"><thead><tr><th>Ekipa</th>' + dnevi.map(function (d) {
     return '<th>' + esc(danTeden(d)) + '<br>' + esc(d.slice(8) + '.' + d.slice(5, 7)) + '</th>';
   }).join('') + '</tr></thead><tbody>';
@@ -1316,7 +1328,7 @@ function razporedHTML() {
   });
   h += '</tbody></table></div>';
   if (CEL) {
-    var e2 = ekipaById(CEL.ekipa) || {}, max = e2.oseb || 2;
+    var e2 = ekipaById(CEL.ekipa) || {}, max = Math.max(e2.oseb || 2, CEL.izbrani.length);
     h += '<section class="card stack"><h2>' + esc(e2.naziv || CEL.ekipa) + ' · ' + esc(CEL.datum) + '</h2><p class="hint">Tapni ime. Izbrano ime dobi kljukico. Izbereš lahko ' + (max === 1 ? 'eno osebo' : 'do dve osebi') + '.</p><div class="imena">' +
       osebeSeznam().map(function (n) {
         var on = CEL.izbrani.some(function (x) { return istiIme(x, n); });
