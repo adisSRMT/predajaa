@@ -14,18 +14,16 @@ jobs:
       - name: Popravi app.js
         run: |
           python3 - <<'PY'
+          import re
           p = 'zaloga/app.js'
           a = open(p, encoding='utf-8').read()
 
-          old_lv = '''function loadVloga(user) {
-            return S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
-              var v = d.exists && d.data().vloga ? String(d.data().vloga) : '';
-              if (v === 'admin') return { admin: true, vloga: 'admin' };
-              if (v === 'vodja' || v === 'operater' || v === 'nabava') return { admin: false, vloga: v };
-              return { admin: false, vloga: 'nabava' };
-            }, function () { return { admin: false, vloga: 'nabava' }; });
-          }'''
-          new_lv = '''function loadVloga(user) {
+          def sub1(pat, rep, s):
+              new, n = re.subn(pat, rep, s, count=1, flags=re.S)
+              assert n == 1, pat[:50]
+              return new
+
+          NEW_LV = """function loadVloga(user) {
             var prava = S.db.doc('uporabniki/' + user.uid).get().then(function (d) {
               var v = d.exists && d.data().vloga ? String(d.data().vloga) : '';
               if (v === 'admin') return { admin: true, vloga: 'admin' };
@@ -35,28 +33,15 @@ jobs:
             // Ce se baza ne odzove v 7 s, nadaljuj s privzeto vlogo, da aplikacija ne obstane na Nalagam ...
             var cas = new Promise(function (res) { setTimeout(function () { res({ admin: false, vloga: 'nabava', pocasno: true }); }, 7000); });
             return Promise.race([prava, cas]);
-          }'''
-          assert a.count(old_lv) == 1, 'loadVloga'
-          a = a.replace(old_lv, new_lv)
+          }
+          """
+          a = sub1(r"function loadVloga\(user\) \{.*?\n\}\n", lambda m: NEW_LV, a)
 
-          old_ss = '''    if (S.view === 'nastavitve' && !smeNastavitve()) S.view = 'nabava';
-              $('#who').textContent = (user.email || '') + ' \u00b7 ' + (VLOGE[S.vloga] || S.vloga);
-              poslusi();
-              render();'''
-          new_ss = '''    if (S.view === 'nastavitve' && !smeNastavitve()) S.view = 'nabava';
-              $('#who').textContent = (user.email || '') + ' \u00b7 ' + (VLOGE[S.vloga] || S.vloga);
-              if (v.pocasno) toast('Baza se pocasi odziva. Prikazujem zadnje shranjene podatke.', 6000);
-              poslusi();
-              render();'''
-          assert a.count(old_ss) == 1, 'startSession'
-          a = a.replace(old_ss, new_ss)
+          line = "    $('#who').textContent = (user.email || '') + ' · ' + (VLOGE[S.vloga] || S.vloga);\n"
+          assert a.count(line) == 1, 'who'
+          a = a.replace(line, line + "    if (v.pocasno) toast('Baza se pocasi odziva. Prikazujem zadnje shranjene podatke.', 6000);\n")
 
-          old_sw = '''function registerSW() {
-            if (!('serviceWorker' in navigator)) return;
-            var go = function () { navigator.serviceWorker.register('sw.js').catch(function () { }); };
-            if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
-          }'''
-          new_sw = '''function registerSW() {
+          TAIL = """function registerSW() {
             if (!('serviceWorker' in navigator)) return;
             var go = function () {
               navigator.serviceWorker.register('sw.js').then(function () {
@@ -66,34 +51,15 @@ jobs:
               }).catch(function () { });
             };
             if (document.readyState === 'complete') go(); else window.addEventListener('load', go);
-          }'''
-          assert a.count(old_sw) == 1, 'registerSW'
-          a = a.replace(old_sw, new_sw)
-
-          old_init = '''function init() {
-            registerSW();
-            if (!configured()) {
-              fatal('Aplikacija \u0161e ni povezana z bazo', 'Odpri datoteko <b>config.js</b> in vanjo prilepi nastavitve Firebase (glej README.md).');
-              return;
-            }
-            import('./store.js').then(function (m) {
-              var st = m.connect(firebaseConfig); S.db = st.db; S.auth = st.auth;
-              st.auth.onChange(function (user) {
-                if (user) { if (S.user && S.user.uid === user.uid) return; startSession(user); }
-                else showLogin();
-              });
-            }).catch(function () {
-              fatal('Ni povezave', 'Aplikacije ni bilo mogo\u010de nalo\u017eiti. \u010ce jo odpira\u0161 prvi\u010d, potrebuje\u0161 internet.');
-            });
-          }'''
-          new_init = '''function init() {
+          }
+          function init() {
             window.__zalogaStart = true;
             registerSW();
             if (!configured()) {
-              fatal('Aplikacija \u0161e ni povezana z bazo', 'Odpri datoteko <b>config.js</b> in vanjo prilepi nastavitve Firebase (glej README.md).');
+              fatal('Aplikacija še ni povezana z bazo', 'Odpri datoteko <b>config.js</b> in vanjo prilepi nastavitve Firebase (glej README.md).');
               return;
             }
-            // Varnostna ura: ce se aplikacija v 15 s ne zazene, pokazi sporocilo z gumbom za ponovni poskus.
+            // Varnostna ura: če se aplikacija v 15 s ne zažene, pokaži sporočilo z gumbom za ponovni poskus.
             var ura = setTimeout(function () {
               var el = $('#app');
               if (el && el.textContent.indexOf('Nalagam') >= 0) {
@@ -109,11 +75,12 @@ jobs:
               });
             }).catch(function () {
               clearTimeout(ura);
-              fatal('Ni povezave', 'Aplikacije ni bilo mogo\u010de nalo\u017eiti. \u010ce jo odpira\u0161 prvi\u010d, potrebuje\u0161 internet.');
+              fatal('Ni povezave', 'Aplikacije ni bilo mogoče naložiti. Če jo odpiraš prvič, potrebuješ internet.');
             });
-          }'''
-          assert a.count(old_init) == 1, 'init'
-          a = a.replace(old_init, new_init)
+          }
+          init();
+          """
+          a = sub1(r"function registerSW\(\) \{.*\ninit\(\);\n", lambda m: TAIL, a)
           open(p, 'w', encoding='utf-8').write(a)
           print('app.js patched')
           PY
