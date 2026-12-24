@@ -21,6 +21,17 @@ service cloud.firestore {
                 && get(/databases/$(database)/documents/uporabniki/$(request.auth.uid)).data.vloga == 'admin'));
     }
 
+    // Vodja: v zbirki "uporabniki" dokument s svojim UID in poljem vloga = "vodja".
+    // Vidi razpored, poročilo in predaje (branje). Ne vidi vozil, napak, QR kod in podpisov.
+    function jeVodja() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/uporabniki/$(request.auth.uid))
+        && get(/databases/$(database)/documents/uporabniki/$(request.auth.uid)).data.get('vloga', '') == 'vodja';
+    }
+    function upravlja() {
+      return jeAdmin() || jeVodja();
+    }
+
     // Dostop do vrste predaje: polje dostop v dokumentu uporabniki/UID = 'vozilo' ali 'ambulanta'.
     // Brez polja (ali brez dokumenta) ima račun dostop do obojega. Skrbnik vedno vse.
     function mojDostop() {
@@ -50,14 +61,23 @@ service cloud.firestore {
         || (prijavljen() && smeTip(resource.data.get('tip', 'vozilo'))
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['zadnja', 'zadnje', 'zdravila', 'odprte']));
-      allow delete: if false;
+      // Skrbnik lahko vozilo izbriše (napačen vnos ali vozilo, ki ga ni več).
+      allow delete: if jeAdmin();
     }
 
-    // Predaje: vsak prijavljen jih lahko odda, branje samo skrbnik.
+    // Predaje: vsak prijavljen jih lahko odda, bere skrbnik in vodja.
     match /predaje/{id} {
       allow create: if prijavljen() && smeTip(tipVozila(request.resource.data.vozilo));
-      allow read: if jeAdmin();
+      allow read: if upravlja();
       allow update, delete: if false;
+    }
+
+    // Razpored dela: bere vsak prijavljen (izbira imena v obrazcu predaje),
+    // pišeta skrbnik in vodja. Zapis se ne briše, le prazni se.
+    match /razpored/{id} {
+      allow read: if prijavljen();
+      allow create, update: if upravlja();
+      allow delete: if false;
     }
 
     // Podpisi: enako kot predaje.
