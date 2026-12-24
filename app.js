@@ -1226,8 +1226,34 @@ function authMsg(e) {
   return 'Prijava ni uspela' + (c ? ' (' + c + ')' : '') + '.';
 }
 /* ---------- Razpored (vodja in skrbnik) ---------- */
-var TEDEN = lsGet('razpored-teden') || datumISO(new Date());
+var RAZ_M = lsGet('razpored-mesec') || '';
+(function () { var d = new Date(); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(RAZ_M)) RAZ_M = d.getFullYear() + '-' + p2(d.getMonth() + 1); })();
 var CEL = null;
+var RAZPODATKI = [], RAZNALAGA = false, RAZNAPAKA = '';
+function razLetoMesec() { return { leto: Number(RAZ_M.slice(0, 4)), mesec: Number(RAZ_M.slice(5, 7)) }; }
+function razDnevi() {
+  var l = razLetoMesec(), n = new Date(l.leto, l.mesec, 0).getDate(), out = [];
+  for (var i = 1; i <= n; i++) out.push(datumISO(new Date(l.leto, l.mesec - 1, i)));
+  return out;
+}
+function razNalozi() {
+  var l = razLetoMesec();
+  var a = datumISO(new Date(l.leto, l.mesec - 1, 1)), b = datumISO(new Date(l.leto, l.mesec, 0));
+  RAZNALAGA = true; RAZNAPAKA = '';
+  if (views.razpored && views.razpored.update) views.razpored.update();
+  S.db.collection('razpored').where('datum', '>=', a).where('datum', '<=', b).getServer().then(function (s) {
+    RAZPODATKI = docs(s); RAZNALAGA = false; views.razpored.update();
+  }).catch(function (e) {
+    RAZNALAGA = false;
+    RAZNAPAKA = (e && e.code) === 'permission-denied' ? 'Baza ne dovoli branja razporeda. Objavi pravila baze.' : 'Ni povezave s strežnikom. Poskusi znova.';
+    views.razpored.update();
+  });
+}
+function premakniMesec(n) {
+  var l = razLetoMesec(), m = l.mesec + n, y = l.leto;
+  while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; }
+  RAZ_M = y + '-' + p2(m); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi();
+}
 var porociloM = (function () {
   var d = new Date(), l = { leto: d.getFullYear(), mesec: d.getMonth() + 1, podatki: null, napaka: '', nalagam: false };
   l.mesec--; if (l.mesec < 1) { l.mesec = 12; l.leto--; }
@@ -1237,28 +1263,45 @@ var porociloM = (function () {
 function osebeSeznam() {
   var set = {};
   OSEBNI.forEach(function (n) { set[n] = 1; });
-  S.razpored.forEach(function (t) { (t.osebe || []).forEach(function (n) { if (n) set[n] = 1; }); });
+  function dodaj(t) { (t.osebe || []).forEach(function (n) { if (n) set[n] = 1; }); }
+  S.razpored.forEach(dodaj);
+  RAZPODATKI.forEach(dodaj);
   return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'sl'); });
 }
 function terminZa(datum, ekipa) {
-  return S.razpored.filter(function (t) { return t.datum === datum && t.ekipa === ekipa; })[0] || null;
+  return RAZPODATKI.filter(function (t) { return t.datum === datum && t.ekipa === ekipa; })[0] ||
+    S.razpored.filter(function (t) { return t.datum === datum && t.ekipa === ekipa; })[0] || null;
+}
+function lokalnoShrani(t) {
+  function zamenjaj(sez) {
+    return sez.filter(function (x) { return !(x.datum === t.datum && x.ekipa === t.ekipa); }).concat([t]);
+  }
+  var l = razLetoMesec();
+  if (t.datum.slice(0, 7) === RAZ_M) RAZPODATKI = zamenjaj(RAZPODATKI);
+  S.razpored = zamenjaj(S.razpored);
+  if (views.razpored && views.razpored.update) views.razpored.update();
 }
 function shraniTermin(datum, ekipa, osebe, stanje) {
   var e = ekipaById(ekipa) || {}, st = terminZa(datum, ekipa) || {};
-  S.db.doc('razpored/' + terminId(datum, ekipa)).set({
+  var t = {
     datum: datum, ekipa: ekipa, izmena: e.izmena || 'dnevna', osebe: osebe || [],
     vozilo: st.vozilo || e.vozilo || '', stanje: stanje != null ? stanje : (st.stanje || ''),
     vir: 'rocno', uredil: S.user ? (S.user.email || '') : '', spremenjeno: new Date().toISOString()
+  };
+  S.db.doc('razpored/' + terminId(datum, ekipa)).set(t).then(function () {
+    t.id = terminId(datum, ekipa); lokalnoShrani(t);
   }).catch(function (x) { handleWriteError(x, true); });
 }
 views.razpored = {
-  mount: function () { A.innerHTML = '<div id="rz" class="stack"></div>'; },
+  mount: function () { A.innerHTML = '<div id="rz" class="stack"></div>'; razNalozi(); },
   update: function () { var el = $('#rz'); if (el) el.innerHTML = razporedHTML(); }
 };
 function razporedHTML() {
-  var dnevi = teden(TEDEN), h = '';
-  h += '<div class="rowhead"><h1>Razpored</h1><span class="hint">' + esc(dnevi[0]) + ' – ' + esc(dnevi[6]) + '</span></div>';
-  h += '<div class="seg noprint"><button type="button" class="seg-b" data-act="teden-p" aria-label="Prejšnji teden">‹</button><button type="button" class="seg-b" data-act="teden-d">Ta teden</button><button type="button" class="seg-b" data-act="teden-n" aria-label="Naslednji teden">›</button></div>';
+  var l = razLetoMesec(), dnevi = razDnevi(), h = '';
+  h += '<div class="rowhead"><h1>Razpored</h1><span class="hint">' + esc(mesecIme(l.mesec)) + ' ' + l.leto + '</span></div>';
+  h += '<div class="seg noprint"><button type="button" class="seg-b" data-act="raz-p" aria-label="Prejšnji mesec">‹</button><button type="button" class="seg-b" data-act="raz-d">Ta mesec</button><button type="button" class="seg-b" data-act="raz-n" aria-label="Naslednji mesec">›</button></div>';
+  if (RAZNALAGA) return h + '<p class="hint">Nalagam …</p>';
+  if (RAZNAPAKA) return h + '<div class="notice warn">' + esc(RAZNAPAKA) + '</div>';
   h += '<div style="overflow-x:auto"><table class="razp"><thead><tr><th>Ekipa</th>' + dnevi.map(function (d) {
     return '<th>' + esc(danTeden(d)) + '<br>' + esc(d.slice(8) + '.' + d.slice(5, 7)) + '</th>';
   }).join('') + '</tr></thead><tbody>';
@@ -1406,9 +1449,9 @@ A.addEventListener('click', function (e) {
     if (tTo) { var segI = izmenaSeg(tTo.izmena); if (segI) { draft.izmena = segI; setSeg('izmena', segI); var fi = $('[data-field="izmena"]'); if (fi) fi.classList.remove('invalid'); } }
     var pi = $('#f-prevzemnik'); if (pi) { pi.value = draft.prevzemnik; var pf = pi.closest('.field'); if (pf) pf.classList.remove('invalid'); }
     updEkipa(); saveSoon();
-  } else if (a === 'teden-p' || a === 'teden-n' || a === 'teden-d') {
-    TEDEN = a === 'teden-d' ? datumISO(new Date()) : dodajDni(TEDEN, a === 'teden-p' ? -7 : 7);
-    lsSet('razpored-teden', TEDEN); CEL = null; views.razpored.update();
+  } else if (a === 'raz-p' || a === 'raz-n' || a === 'raz-d') {
+    if (a === 'raz-d') { var dt = new Date(); RAZ_M = dt.getFullYear() + '-' + p2(dt.getMonth() + 1); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi(); }
+    else premakniMesec(a === 'raz-p' ? -1 : 1);
   } else if (a === 'cel') {
     var t0 = terminZa(b.dataset.d, b.dataset.e);
     CEL = { datum: b.dataset.d, ekipa: b.dataset.e, izbrani: (t0 && t0.osebe || []).slice() }; views.razpored.update();
@@ -1416,19 +1459,19 @@ A.addEventListener('click', function (e) {
     var nm = b.dataset.n, maxO = (ekipaById(CEL.ekipa) || {}).oseb || 2, ix = CEL.izbrani.map(normIme).indexOf(normIme(nm));
     if (ix >= 0) CEL.izbrani.splice(ix, 1); else { if (CEL.izbrani.length >= maxO) CEL.izbrani.shift(); CEL.izbrani.push(nm); }
     views.razpored.update();
-  } else if (a === 'cel-ok' && CEL) { if (!CEL.izbrani.length) toast('Izberi vsaj eno osebo.'); else { shraniTermin(CEL.datum, CEL.ekipa, CEL.izbrani.slice(), null); CEL = null; } }
+  }   else if (a === 'cel-ok' && CEL) { if (!CEL.izbrani.length) toast('Izberi vsaj eno osebo.'); else { shraniTermin(CEL.datum, CEL.ekipa, CEL.izbrani.slice(), null); CEL = null; views.razpored.update(); } }
   else if (a === 'teden-ekipa') {
     var eid = b.dataset.e, vzorec = null;
-    S.razpored.filter(function (t) { return t.ekipa === eid && (t.osebe || []).length; })
+    RAZPODATKI.concat(S.razpored).filter(function (t) { return t.ekipa === eid && (t.osebe || []).length; })
       .sort(function (x, y) { return x.datum < y.datum ? 1 : -1; })
       .forEach(function (t) { if (!vzorec) vzorec = t.osebe; });
     if (!vzorec) { toast('Najprej vpiši en dan za to ekipo.'); return; }
-    teden(TEDEN).forEach(function (d) {
+    var dni = razDnevi(), n = 0;
+    dni.forEach(function (d) {
       var t = terminZa(d, eid);
-      if (!t || !(t.osebe || []).length) shraniTermin(d, eid, vzorec.slice(), null);
+      if (!t || !(t.osebe || []).length) { shraniTermin(d, eid, vzorec.slice(), null); n++; }
     });
-    toast('Teden zapolnjen za ' + imeEkipe(eid) + '.');
-    views.razpored.update();
+    toast(n ? 'Mesec zapolnjen za ' + imeEkipe(eid) + ' (' + n + ' dni).' : 'Vsi dnevi so že izpolnjeni.');
   }
   else if (a === 'cel-ne') { CEL = null; views.razpored.update(); }
   else if (a === 'cel-oprosceno' && CEL) { shraniTermin(CEL.datum, CEL.ekipa, (terminZa(CEL.datum, CEL.ekipa) || {}).osebe || [], 'oproščeno'); CEL = null; }
