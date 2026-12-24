@@ -1227,7 +1227,7 @@ function authMsg(e) {
 }
 /* ---------- Razpored (vodja in skrbnik) ---------- */
 var RAZ_M = lsGet('razpored-mesec') || '';
-(function () { var d = new Date(); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(RAZ_M)) RAZ_M = d.getFullYear() + '-' + p2(d.getMonth() + 1); })();
+(function () { var d = new Date(); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(RAZ_M)) RAZ_M = d.getFullYear() + '-' + pad2(d.getMonth() + 1); })();
 var CEL = null;
 var RAZPODATKI = [], RAZNALAGA = false, RAZNAPAKA = '';
 function razLetoMesec() { return { leto: Number(RAZ_M.slice(0, 4)), mesec: Number(RAZ_M.slice(5, 7)) }; }
@@ -1252,7 +1252,7 @@ function razNalozi() {
 function premakniMesec(n) {
   var l = razLetoMesec(), m = l.mesec + n, y = l.leto;
   while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; }
-  RAZ_M = y + '-' + p2(m); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi();
+  RAZ_M = y + '-' + pad2(m); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi();
 }
 var porociloM = (function () {
   var d = new Date(), l = { leto: d.getFullYear(), mesec: d.getMonth() + 1, podatki: null, napaka: '', nalagam: false };
@@ -1450,7 +1450,7 @@ A.addEventListener('click', function (e) {
     var pi = $('#f-prevzemnik'); if (pi) { pi.value = draft.prevzemnik; var pf = pi.closest('.field'); if (pf) pf.classList.remove('invalid'); }
     updEkipa(); saveSoon();
   } else if (a === 'raz-p' || a === 'raz-n' || a === 'raz-d') {
-    if (a === 'raz-d') { var dt = new Date(); RAZ_M = dt.getFullYear() + '-' + p2(dt.getMonth() + 1); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi(); }
+    if (a === 'raz-d') { var dt = new Date(); RAZ_M = dt.getFullYear() + '-' + pad2(dt.getMonth() + 1); lsSet('razpored-mesec', RAZ_M); CEL = null; RAZPODATKI = []; RAZNAPAKA = ''; razNalozi(); }
     else premakniMesec(a === 'raz-p' ? -1 : 1);
   } else if (a === 'cel') {
     var t0 = terminZa(b.dataset.d, b.dataset.e);
