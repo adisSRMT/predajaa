@@ -1,0 +1,26 @@
+name: Posodobi app.js
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prenesi app.js
+        run: curl -fsSL "https://predaja-vozil-di1agp.freebuff.site/app.js" -o app.js
+      - name: Shrani v repozitorij
+        run: |
+          git config user.name "adisSRMT"
+          git config user.email "adissaramati1@gmail.com"
+          git add app.js
+          if git diff --cached --quiet; then echo "Brez sprememb"; exit 0; fi
+          git commit -m "Posodobi app.js: razpored, porocilo, urejanje in brisanje vozil"
+          git push
